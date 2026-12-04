@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestión de Contratos de Granos</title>
+<script src="lib/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#f4f5f2; --panel:#fff; --ink:#1f2522; --muted:#66706a; --line:#dfe3dd;
+    --accent:#2f6b3f; --accent-ink:#fff;
+    --riv:#1d5fa8; --ltv:#2e7d4f; --c2:#a86a12; --rev:#b83232;
+    --ok:#2e7d4f; --warn:#a86a12; --bad:#b83232;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{display:flex;align-items:center;gap:16px;padding:14px 24px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:18px;margin:0;font-weight:650}
+  header .sub{color:var(--muted);font-size:12px}
+  header .acciones{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  nav.tabs{display:flex;gap:4px;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+  nav.tabs button{border:0;background:none;padding:10px 14px;font:inherit;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+  nav.tabs button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+  main{padding:20px 24px;max-width:1500px;margin:0 auto}
+  button.btn{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
+  button.btn:hover{border-color:#b9c0b8}
+  button.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  button.btn.danger{color:var(--bad)}
+  button.btn:disabled{opacity:.5;cursor:default}
+  .grid{display:grid;gap:14px}
+  .cards{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+  .card h3{margin:0 0 2px;font-size:14px;display:flex;align-items:center;gap:8px}
+  .card .meta{color:var(--muted);font-size:12px;margin-bottom:10px}
+  .kv{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-variant-numeric:tabular-nums}
+  .kv .k{color:var(--muted)}
+  .kv .v{text-align:right}
+  .bar{height:6px;background:#e9ece7;border-radius:3px;margin-top:10px;overflow:hidden}
+  .bar>span{display:block;height:100%}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;color:#fff;white-space:nowrap}
+  .b-RIV{background:var(--riv)} .b-LTV{background:var(--ltv)} .b-C2{background:var(--c2)} .b-REV{background:var(--rev)}
+  .pill{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
+  .pill.fin{color:var(--muted)} .pill.act{color:var(--ok);border-color:#bcd8c5}
+  .pill.venc{color:var(--bad);border-color:#e7c1c1} .pill.prox{color:var(--warn);border-color:#ead6b4}
+  h2{font-size:15px;margin:24px 0 10px}
+  table{border-collapse:collapse;width:100%;background:var(--panel)}
+  th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{font-weight:600;font-size:12px;color:var(--muted);background:#fafbf9;position:sticky;top:0;z-index:1;white-space:nowrap}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tfoot td{font-weight:600;background:#fafbf9}
+  .tablewrap{border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:70vh;background:var(--panel)}
+  tbody tr.clic{cursor:pointer} tbody tr.clic:hover{background:#f6f8f4}
+  th.sort{cursor:pointer} th.sort:hover{color:var(--ink)}
+  .filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .chip{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:5px 12px;cursor:pointer;font:inherit}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  select,input[type=text],input[type=number],input[type=date],input[type=search],textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+  .muted{color:var(--muted)}
+  .alerta{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:6px;padding:10px 14px;margin-bottom:8px}
+  .alerta.bad{border-left-color:var(--bad)}
+  .alerta a{cursor:pointer;color:var(--riv);text-decoration:underline;margin-right:6px}
+  .vacio{background:var(--panel);border:1px dashed #c8cec6;border-radius:8px;padding:40px;text-align:center;color:var(--muted)}
+  dialog{border:1px solid var(--line);border-radius:10px;padding:0;max-width:min(1100px,96vw);width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  dialog::backdrop{background:rgba(20,25,22,.45)}
+  .dlg-h{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+  .dlg-h h3{margin:0;font-size:16px}
+  .dlg-b{padding:16px 18px;max-height:70vh;overflow:auto}
+  .dlg-f{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+  .mapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px 18px}
+  .mapgrid label{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:8px}
+  .mapgrid select{width:100%}
+  .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 16px}
+  .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+  .form label input,.form label select,.form label textarea{color:var(--ink);font-size:14px}
+  .form .full{grid-column:1/-1}
+  .resumen-imp{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .resumen-imp .pill{font-size:13px;padding:3px 10px}
+  details.sec{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;background:var(--panel)}
+  details.sec>summary{padding:9px 12px;cursor:pointer;font-weight:600}
+  details.sec>div{padding:0 12px 12px}
+  details.sec table{font-size:13px}
+  .chg{font-size:12px}
+  .chg b{font-weight:600}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:99}
+  .toast.on{opacity:1}
+  .log{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+  .log summary{padding:10px 14px;cursor:pointer}
+  .log ul{margin:0;padding:0 14px 12px 34px;font-size:13px}
+  .twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:20px}
+  .hint{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Gestión de Contratos de Granos</h1>
+    <div class="sub">Rivara SA · La Tranquera Verde</div>
+  </div>
+  <div class="acciones">
+    <button class="btn pri" data-act="cargar-xlsx">📥 Cargar Excel del sistema</button>
+    <button class="btn" data-act="exportar">📤 Exportar Excel</button>
+    <button class="btn" data-act="nuevo">＋ Nuevo contrato</button>
+  </div>
+</header>
+<nav class="tabs">
+  <button data-tab="resumen">Resumen</button>
+  <button data-tab="contratos">Contratos</button>
+  <button data-tab="historial">Historial</button>
+  <button data-tab="config">Configuración y respaldo</button>
+</nav>
+<main id="main"></main>
+
+<dialog id="dlg-import"></dialog>
+<dialog id="dlg-edit"></dialog>
+<input type="file" id="file-xlsx" accept=".xlsx,.xls,.xlsm,.csv,.ods" hidden>
+<input type="file" id="file-json" accept=".json,application/json" hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* =========================================================================
+   Reglas del negocio
+   ========================================================================= */
+const TIPOS = {
+  RIV: {label:'Rivara SA – Consignación', short:'Rivara Consig.', cond:'Condición 1', rango:'mayores a 5000'},
+  LTV: {label:'La Tranquera Verde',        short:'Tranquera Verde', cond:'Condición 1', rango:'2001 a 5000'},
+  C2:  {label:'Condición 2',               short:'Condición 2',     cond:'Condición 2', rango:'100 a 999'},
+  REV: {label:'A revisar',                 short:'A revisar',       cond:'—',           rango:'fuera de los rangos'},
+};
+const ORDEN_TIPOS = ['RIV','LTV','C2','REV'];
+const CUENTAS = {Rivara:'Rivara SA', LTV:'La Tranquera Verde', '':'Sin asignar'};
+
+function clasificar(num){
+  if(num==null || isNaN(num)) return 'REV';
+  if(num > 5000) return 'RIV';
+  if(num > 2000) return 'LTV';
+  if(num >= 100 && num <= 999) return 'C2';
+  return 'REV';
+}
+const tipoDe = c => clasificar(c.nro);
+function negocioDe(c){
+  const t = tipoDe(c);
+  if(t==='RIV') return 'Rivara';
+  if(t==='LTV') return 'LTV';
+  return c.cuenta || '';
+}
+function detectarCuenta(txt){
+  const t = norm(txt);
+  if(!t) return '';
+  if(t.includes('rivara')) return 'Rivara';
+  if(t.includes('tranquera')) return 'LTV';
+  return '';
+}
+
+/* Campos del contrato y nombres de columna que se reconocen automáticamente */
+const FIELDS = [
+  {k:'nro', label:'N° contrato', req:true, syn:['nro contrato','n contrato','numero contrato','numero de contrato','nro de contrato','contrato','nro','numero','num','n','boleto','nro boleto']},
+  {k:'fecha', label:'Fecha', type:'date', syn:['fecha','fecha contrato','fecha de contrato','fecha concertacion','fecha de concertacion','fecha alta','f contrato']},
+  {k:'vendedor', label:'Vendedor / Productor', syn:['vendedor','productor','cliente','titular','razon social','nombre']},
+  {k:'cuenta', label:'Cuenta (Rivara / Tranquera)', syn:['cuenta','negocio','empresa','negocio de','cuenta de']},
+  {k:'comprador', label:'Comprador', syn:['comprador','exportador','destinatario','industria']},
+  {k:'corredor', label:'Corredor', syn:['corredor']},
+  {k:'grano', label:'Grano', syn:['grano','producto','cereal','especie','mercaderia','articulo']},
+  {k:'cosecha', label:'Cosecha', syn:['cosecha','campana']},
+  {k:'kgContratados', label:'Kg contratados', type:'num', syn:['kg contratados','kilos contratados','cantidad contratada','kgs contratados','cantidad','kilos','kg','kgs','toneladas','tn','tns','tn contratadas','toneladas contratadas']},
+  {k:'kgEntregados', label:'Kg entregados', type:'num', syn:['kg entregados','kilos entregados','kgs entregados','entregado','entregados','kg entregado','kilos aplicados','kg aplicados','aplicado','aplicados','cumplido','kg cumplidos','kilos cumplidos','tn entregadas','toneladas entregadas']},
+  {k:'precio', label:'Precio', type:'num', syn:['precio','precio unitario','precio tn','precio por tn','precio x tn']},
+  {k:'moneda', label:'Moneda', syn:['moneda','mon']},
+  {k:'entregaDesde', label:'Entrega desde', type:'date', syn:['entrega desde','desde','fecha desde','periodo desde','inicio entrega']},
+  {k:'entregaHasta', label:'Entrega hasta', type:'date', syn:['entrega hasta','hasta','fecha hasta','periodo hasta','vencimiento','vto','fin entrega']},
+  {k:'destino', label:'Destino / Lugar de entrega', syn:['destino','lugar de entrega','lugar entrega','puerto','planta']},
+  {k:'estadoSistema', label:'Estado (según sistema)', syn:['estado','situacion','status']},
+  {k:'observaciones', label:'Observaciones', syn:['observaciones','obs','observacion','comentarios','notas']},
+];
+const FIELD = Object.fromEntries(FIELDS.map(f=>[f.k,f]));
+const RE_FINALIZADO = /(cumplid|finaliz|cerrad|liquidad|anulad|terminad|completad)/;
+
+/* =========================================================================
+   Utilidades
+   ========================================================================= */
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2,'0');
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+function norm(s){ return String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+function hoyISO(){ const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function sumarDias(iso,n){ const [y,m,d]=iso.split('-').map(Number); const dt=new Date(y,m-1,d+n); return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`; }
+const ahora = () => new Date().toISOString();
+function fmtFecha(iso){ if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${d}/${m}/${y}`; }
+function fmtFechaHora(iso){ return new Date(iso).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}); }
+function fmtKg(n){ return (n==null || n==='' || isNaN(n)) ? '' : Math.round(n).toLocaleString('es-AR'); }
+function fmtNum(n){ return (n==null || n==='' || isNaN(n)) ? '' : Number(n).toLocaleString('es-AR',{maximumFractionDigits:2}); }
+function fmtPct(n){ return isFinite(n) ? Math.round(n*100)+'%' : ''; }
+const pend = c => Math.max(0, (c.kgContratados||0) - (c.kgEntregados||0));
+const pct = c => (c.kgContratados>0) ? (c.kgEntregados||0)/c.kgContratados : NaN;
+const cuentaLabel = k => CUENTAS[k||''];
+
+function parseNum(v){
+  if(v==null || v==='') return null;
+  if(typeof v==='number') return isFinite(v) ? v : null;
+  let s = String(v).trim().replace(/\s/g,'').replace(/[^\d,.\-]/g,'');
+  if(!s) return null;
+  const hc = s.includes(','), hd = s.includes('.');
+  if(hc && hd){
+    if(s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g,'').replace(',','.');
+    else s = s.replace(/,/g,'');
+  } else if(hc){
+    s = /^-?\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g,'') : s.replace(',','.');
+  } else if(hd){
+    if(/^-?\d{1,3}(\.\d{3}){2,}$/.test(s) || /^-?\d{1,3}\.\d{3}$/.test(s)) s = s.replace(/\./g,'');
+  }
+  const n = parseFloat(s);
+  return isNaN(n) ? null : n;
+}
+function parseDate(v){
+  if(v==null || v==='') return '';
+  if(typeof v==='number'){
+    const d = XLSX.SSF.parse_date_code(v);
+    return (d && d.y>1900) ? `${d.y}-${pad(d.m)}-${pad(d.d)}` : '';
+  }
+  if(v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${pad(v.getMonth()+1)}-${pad(v.getDate())}`;
+  const s = String(v).trim();
+  let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if(m){ let y=+m[3]; if(y<100) y+=2000; return `${y}-${pad(m[2])}-${pad(m[1])}`; }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[0] : '';
+}
+function sinMiles(s){ return /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g,'') : s; }
+function numeroDe(v){
+  if(typeof v==='number') return Math.round(v);
+  const m = sinMiles(String(v??'').trim()).match(/\d+/);
+  return m ? parseInt(m[0],10) : null;
+}
+function claveNro(v){
+  if(typeof v==='number') return String(Math.round(v));
+  const s = sinMiles(String(v??'').trim());
+  return /^\d+$/.test(s) ? String(parseInt(s,10)) : s.toUpperCase().replace(/\s+/g,' ');
+}
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),2800); }
+function descargar(nombre, blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nombre; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
+function valorTxt(k,v){
+  const f = FIELD[k];
+  if(k==='cuenta') return cuentaLabel(v);
+  if(f && f.type==='date') return fmtFecha(v) || '—';
+  if(k==='kgContratados' || k==='kgEntregados') return fmtKg(v) || '—';
+  if(f && f.type==='num') return fmtNum(v) || '—';
+  return (v===''||v==null) ? '—' : String(v);
+}
+const descCambio = ch => `${FIELD[ch.k]?.label || ch.k}: ${valorTxt(ch.k,ch.de)} → ${valorTxt(ch.k,ch.a)}`;
+
+/* =========================================================================
+   Estado y persistencia (se guarda en este navegador)
+   ========================================================================= */
+const LS_KEY = 'gestionContratosGranos_v1';
+function estadoInicial(){ return {contracts:{}, log:[], settings:{tolerancia:0, mapping:{}, dupMode:'ultima'}, lastBackup:null}; }
+function cargarEstado(){
+  try{
+    const s = JSON.parse(localStorage.getItem(LS_KEY));
+    if(s && s.contracts){ const base=estadoInicial(); return {...base, ...s, settings:{...base.settings, ...(s.settings||{})}}; }
+  }catch(e){}
+  return estadoInicial();
+}
+let state = cargarEstado();
+function guardar(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+  catch(e){ alert('No se pudieron guardar los datos en el navegador: '+e.message+'\nDescargá un respaldo desde Configuración.'); }
+}
+const lista = () => Object.values(state.contracts);
+const activos = () => lista().filter(c => c.estado!=='Finalizado');
+
+/* =========================================================================
+   Navegación y render
+   ========================================================================= */
+const ui = {tab:'resumen', fTipo:'ALL', fEstado:'Activo', fGrano:'', fNegocio:'', q:'', sort:{k:'nro',dir:1}};
+function render(){
+  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab===ui.tab));
+  const main = $('#main');
+  if(ui.tab==='resumen') main.innerHTML = vistaResumen();
+  else if(ui.tab==='contratos') main.innerHTML = vistaContratos();
+  else if(ui.tab==='historial') main.innerHTML = vistaHistorial();
+  else main.innerHTML = vistaConfig();
+}
+function irAContratos(filtros){ Object.assign(ui, {fTipo:'ALL', fEstado:'Activo', fGrano:'', fNegocio:'', q:''}, filtros||{}); ui.tab='contratos'; render(); }
+
+/* ---------- Resumen ---------- */
+function totales(arr){
+  const t={n:arr.length, kc:0, ke:0, kp:0};
+  arr.forEach(c=>{ t.kc+=c.kgContratados||0; t.ke+=c.kgEntregados||0; t.kp+=pend(c); });
+  return t;
+}
+function vistaResumen(){
+  if(!lista().length) return `<div class="vacio">
+      <p style="font-size:16px;color:var(--ink)">Todavía no hay contratos cargados.</p>
+      <p>Usá <b>📥 Cargar Excel del sistema</b> para importar tu planilla actual o un Excel exportado del sistema.<br>
+      Los contratos se clasifican solos según su número.</p>
+      <button class="btn pri" data-act="cargar-xlsx">📥 Cargar Excel</button></div>`;
+  const act = activos();
+  const hoy = hoyISO(), en15 = sumarDias(hoy,15);
+  let html = '<div class="grid cards">';
+  for(const t of ORDEN_TIPOS){
+    const arr = act.filter(c=>tipoDe(c)===t);
+    if(t==='REV' && !arr.length) continue;
+    const T = totales(arr), p = T.kc>0 ? T.ke/T.kc : 0;
+    let extra = '';
+    if(t==='C2'){
+      const sub = k => totales(arr.filter(c=>(c.cuenta||'')===k));
+      const r=sub('Rivara'), l=sub('LTV'), s=sub('');
+      extra = `<div class="kv" style="margin-top:8px;font-size:12px">
+        <span class="k">· Rivara SA (${r.n})</span><span class="v">${fmtKg(r.kp)} kg pend.</span>
+        <span class="k">· La Tranquera Verde (${l.n})</span><span class="v">${fmtKg(l.kp)} kg pend.</span>
+        ${s.n?`<span class="k" style="color:var(--bad)">· Sin asignar (${s.n})</span><span class="v">${fmtKg(s.kp)} kg pend.</span>`:''}</div>`;
+    }
+    html += `<div class="card">
+      <h3><span class="dot" style="background:var(--${t.toLowerCase()})"></span>${TIPOS[t].label}</h3>
+      <div class="meta">${TIPOS[t].cond} · N° ${TIPOS[t].rango}</div>
+      <div class="kv">
+        <span class="k">Contratos activos</span><span class="v"><a href="#" data-act="ver-tipo" data-tipo="${t}">${T.n}</a></span>
+        <span class="k">Kg contratados</span><span class="v">${fmtKg(T.kc)}</span>
+        <span class="k">Kg entregados</span><span class="v">${fmtKg(T.ke)}</span>
+        <span class="k"><b>Kg pendientes</b></span><span class="v"><b>${fmtKg(T.kp)}</b></span>
+      </div>
+      <div class="bar" title="${fmtPct(p)} entregado"><span style="width:${Math.min(100,p*100)}%;background:var(--${t.toLowerCase()})"></span></div>
+      <div class="hint" style="margin-top:4px">${fmtPct(p)} entregado</div>${extra}</div>`;
+  }
+  html += '</div>';
+
+  // Alertas
+  const links = arr => arr.slice(0,40).map(c=>`<a data-act="editar" data-key="${esc(c.key)}">${esc(c.nroTxt)}</a>`).join('') + (arr.length>40?` … y ${arr.length-40} más`:'');
+  const rev = act.filter(c=>tipoDe(c)==='REV');
+  const sinCta = act.filter(c=>tipoDe(c)==='C2' && !c.cuenta);
+  const venc = act.filter(c=>c.entregaHasta && c.entregaHasta<hoy && pend(c)>0);
+  const prox = act.filter(c=>c.entregaHasta && c.entregaHasta>=hoy && c.entregaHasta<=en15 && pend(c)>0);
+  let al = '';
+  if(rev.length) al += `<div class="alerta bad"><b>${rev.length} contrato(s) con numeración fuera de los rangos</b> (no se pudo saber de qué tipo son): ${links(rev)}</div>`;
+  if(sinCta.length) al += `<div class="alerta"><b>${sinCta.length} contrato(s) de Condición 2 sin asignar a Rivara o La Tranquera Verde:</b> ${links(sinCta)}</div>`;
+  if(venc.length) al += `<div class="alerta bad"><b>${venc.length} contrato(s) con plazo de entrega vencido y saldo pendiente:</b> ${links(venc)}</div>`;
+  if(prox.length) al += `<div class="alerta"><b>${prox.length} contrato(s) vencen en los próximos 15 días con saldo pendiente:</b> ${links(prox)}</div>`;
+  if(al) html += `<h2>Para revisar</h2>${al}`;
+
+  // Por negocio
+  const neg = k => act.filter(c=>negocioDe(c)===k);
+  const filaNeg = (k,lbl) => { const a=neg(k); const c1=totales(a.filter(c=>tipoDe(c)!=='C2')), c2=totales(a.filter(c=>tipoDe(c)==='C2')), t=totales(a);
+    return t.n ? `<tr><td>${lbl}</td><td class="n">${fmtKg(c1.kp)}</td><td class="n">${fmtKg(c2.kp)}</td><td class="n"><b>${fmtKg(t.kp)}</b></td></tr>` : ''; };
+  html += `<div class="twocol"><div><h2>Kg pendientes por negocio</h2><div class="tablewrap"><table>
+    <thead><tr><th>Negocio</th><th class="n">Condición 1</th><th class="n">Condición 2</th><th class="n">Total</th></tr></thead>
+    <tbody>${filaNeg('Rivara','Rivara SA')}${filaNeg('LTV','La Tranquera Verde')}${filaNeg('','Sin asignar')}</tbody></table></div></div>`;
+
+  // Por grano
+  const granos = [...new Set(act.map(c=>c.grano||'(sin grano)'))].sort();
+  const tiposVis = ORDEN_TIPOS.filter(t=>act.some(c=>tipoDe(c)===t));
+  const tot = {}; tiposVis.forEach(t=>tot[t]=0); let totG=0;
+  const filas = granos.map(g=>{
+    const a = act.filter(c=>(c.grano||'(sin grano)')===g); let s=0;
+    const tds = tiposVis.map(t=>{ const v=totales(a.filter(c=>tipoDe(c)===t)).kp; tot[t]+=v; s+=v; return `<td class="n">${v?fmtKg(v):''}</td>`; }).join('');
+    totG+=s; return `<tr><td>${esc(g)}</td>${tds}<td class="n"><b>${fmtKg(s)}</b></td></tr>`;
+  }).join('');
+  html += `<div><h2>Kg pendientes por grano</h2><div class="tablewrap"><table>
+    <thead><tr><th>Grano</th>${tiposVis.map(t=>`<th class="n">${TIPOS[t].short}</th>`).join('')}<th class="n">Total</th></tr></thead>
+    <tbody>${filas}</tbody>
+    <tfoot><tr><td>Total</td>${tiposVis.map(t=>`<td class="n">${fmtKg(tot[t])}</td>`).join('')}<td class="n">${fmtKg(totG)}</td></tr></tfoot></table></div></div></div>`;
+
+  const fin = lista().length - act.length;
+  html += `<p class="hint" style="margin-top:18px">${act.length} contratos activos · ${fin} finalizados · ${state.log[0]?'Última importación: '+fmtFechaHora(state.log[0].ts)+' ('+esc(state.log[0].archivo)+')':''}</p>`;
+  return html;
+}
+
+/* ---------- Contratos ---------- */
+const COLS = [
+  {k:'nro', l:'N°', n:true, v:c=>c.nro, h:c=>`<b>${esc(c.nroTxt)}</b>`},
+  {k:'tipo', l:'Tipo', v:c=>ORDEN_TIPOS.indexOf(tipoDe(c)), h:c=>`<span class="badge b-${tipoDe(c)}">${TIPOS[tipoDe(c)].short}</span>`},
+  {k:'negocio', l:'Negocio', v:c=>cuentaLabel(negocioDe(c)), h:c=>{ const n=negocioDe(c); return n?esc(cuentaLabel(n)):'<span style="color:var(--bad)">Sin asignar</span>'; }},
+  {k:'fecha', l:'Fecha', v:c=>c.fecha||'', h:c=>fmtFecha(c.fecha)},
+  {k:'vendedor', l:'Vendedor / Productor'},
+  {k:'comprador', l:'Comprador'},
+  {k:'grano', l:'Grano'},
+  {k:'cosecha', l:'Cosecha'},
+  {k:'kgContratados', l:'Kg contratados', n:true, h:c=>fmtKg(c.kgContratados)},
+  {k:'kgEntregados', l:'Kg entregados', n:true, h:c=>fmtKg(c.kgEntregados)},
+  {k:'pend', l:'Kg pendientes', n:true, v:pend, h:c=>`<b>${fmtKg(pend(c))}</b>`},
+  {k:'pct', l:'%', n:true, v:c=>isNaN(pct(c))?-1:pct(c), h:c=>fmtPct(pct(c))},
+  {k:'entregaHasta', l:'Entrega hasta', v:c=>c.entregaHasta||'', h:c=>{
+      if(!c.entregaHasta) return ''; const hoy=hoyISO();
+      if(c.estado!=='Finalizado' && pend(c)>0){
+        if(c.entregaHasta<hoy) return `<span class="pill venc">${fmtFecha(c.entregaHasta)}</span>`;
+        if(c.entregaHasta<=sumarDias(hoy,15)) return `<span class="pill prox">${fmtFecha(c.entregaHasta)}</span>`;
+      }
+      return fmtFecha(c.entregaHasta); }},
+  {k:'estado', l:'Estado', h:c=>c.estado==='Finalizado'?`<span class="pill fin" title="${esc(c.motivoFin||'')}">Finalizado</span>`:'<span class="pill act">Activo</span>'},
+];
+function contratosFiltrados(){
+  const q = norm(ui.q);
+  let arr = lista().filter(c=>{
+    if(ui.fEstado && (ui.fEstado==='Finalizado') !== (c.estado==='Finalizado')) return false;
+    if(ui.fTipo!=='ALL' && tipoDe(c)!==ui.fTipo) return false;
+    if(ui.fGrano && (c.grano||'')!==ui.fGrano) return false;
+    if(ui.fNegocio && negocioDe(c)!==(ui.fNegocio==='-'?'':ui.fNegocio)) return false;
+    if(q && !norm([c.nroTxt,c.vendedor,c.comprador,c.corredor,c.grano,c.cosecha,c.destino,c.observaciones].join(' ')).includes(q)) return false;
+    return true;
+  });
+  const col = COLS.find(x=>x.k===ui.sort.k) || COLS[0];
+  const val = col.v || (c=>c[col.k] ?? '');
+  arr.sort((a,b)=>{ const x=val(a), y=val(b);
+    const r = (typeof x==='number' && typeof y==='number') ? x-y : String(x).localeCompare(String(y),'es',{numeric:true});
+    return r*ui.sort.dir || a.nro-b.nro; });
+  return arr;
+}
+function vistaContratos(){
+  const todos = lista();
+  const cuenta = t => todos.filter(c=>(ui.fEstado===''||(ui.fEstado==='Finalizado')===(c.estado==='Finalizado')) && (t==='ALL'||tipoDe(c)===t)).length;
+  const chips = ['ALL',...ORDEN_TIPOS].map(t=>`<button class="chip ${ui.fTipo===t?'on':''}" data-act="f-tipo" data-tipo="${t}">${t==='ALL'?'Todos':TIPOS[t].short} (${cuenta(t)})</button>`).join('');
+  const granos = [...new Set(todos.map(c=>c.grano).filter(Boolean))].sort();
+  const arr = contratosFiltrados();
+  const T = totales(arr);
+  const filas = arr.map(c=>`<tr class="clic" data-act="editar" data-key="${esc(c.key)}">${COLS.map(col=>`<td class="${col.n?'n':''}">${col.h?col.h(c):esc(c[col.k]??'')}</td>`).join('')}</tr>`).join('');
+  const arrow = k => ui.sort.k===k ? (ui.sort.dir>0?' ▲':' ▼') : '';
+  return `<div class="filtros">${chips}</div>
+  <div class="filtros">
+    <select data-ui="fEstado"><option value="Activo" ${ui.fEstado==='Activo'?'selected':''}>Activos</option><option value="Finalizado" ${ui.fEstado==='Finalizado'?'selected':''}>Finalizados</option><option value="" ${ui.fEstado===''?'selected':''}>Activos y finalizados</option></select>
+    <select data-ui="fNegocio"><option value="">Todos los negocios</option>${['Rivara','LTV','-'].map(k=>`<option value="${k}" ${ui.fNegocio===k?'selected':''}>${cuentaLabel(k==='-'?'':k)}</option>`).join('')}</select>
+    <select data-ui="fGrano"><option value="">Todos los granos</option>${granos.map(g=>`<option ${ui.fGrano===g?'selected':''}>${esc(g)}</option>`).join('')}</select>
+    <input type="search" data-ui="q" placeholder="Buscar n°, productor, comprador…" value="${esc(ui.q)}" style="min-width:260px">
+    <span class="muted">${arr.length} contrato(s)</span>
+  </div>
+  ${arr.length?`<div class="tablewrap"><table>
+    <thead><tr>${COLS.map(c=>`<th class="sort ${c.n?'n':''}" data-act="sort" data-k="${c.k}">${c.l}${arrow(c.k)}</th>`).join('')}</tr></thead>
+    <tbody>${filas}</tbody>
+    <tfoot><tr><td colspan="8">Total (${T.n})</td><td class="n">${fmtKg(T.kc)}</td><td class="n">${fmtKg(T.ke)}</td><td class="n">${fmtKg(T.kp)}</td><td class="n">${T.kc?fmtPct(T.ke/T.kc):''}</td><td colspan="2"></td></tr></tfoot>
+  </table></div>`:'<div class="vacio">No hay contratos con estos filtros.</div>'}
+  <p class="hint">Hacé clic en un contrato para verlo, editarlo o finalizarlo.</p>`;
+}
+
+/* ---------- Historial ---------- */
+function vistaHistorial(){
+  if(!state.log.length) return '<div class="vacio">Todavía no hay movimientos registrados.</div>';
+  return state.log.map(l=>`<details class="log"><summary><b>${fmtFechaHora(l.ts)}</b> · ${esc(l.archivo)} —
+     ${l.nuevos} nuevos · ${l.cambios} actualizados · ${l.finalizados} finalizados</summary>
+     <ul>${(l.detalle||[]).map(d=>`<li>${esc(d)}</li>`).join('') || '<li class="muted">Sin detalle</li>'}</ul></details>`).join('');
+}
+
+/* ---------- Configuración ---------- */
+function vistaConfig(){
+  const tam = new Blob([localStorage.getItem(LS_KEY)||'']).size;
+  return `<div class="twocol">
+  <div class="card">
+    <h3>Reglas de clasificación</h3>
+    <table style="margin-top:8px"><thead><tr><th>Numeración</th><th>Tipo</th><th>Condición</th></tr></thead><tbody>
+      <tr><td>Mayor a 5000</td><td><span class="badge b-RIV">Rivara SA – Consignación</span></td><td>Condición 1</td></tr>
+      <tr><td>2001 a 5000</td><td><span class="badge b-LTV">La Tranquera Verde</span></td><td>Condición 1</td></tr>
+      <tr><td>100 a 999</td><td><span class="badge b-C2">Condición 2</span> (Rivara o Tranquera)</td><td>Condición 2</td></tr>
+      <tr><td>Otros</td><td><span class="badge b-REV">A revisar</span></td><td>—</td></tr>
+    </tbody></table>
+    <p class="hint">En Condición 2, el negocio se asigna solo si la columna de cuenta o la de vendedor dice “Rivara” o “Tranquera”. Si no, lo asignás a mano en el contrato.</p>
+    <h3 style="margin-top:18px">Finalización automática</h3>
+    <p class="hint">Al importar, se propone finalizar un contrato cuando los kg entregados llegan a los contratados (menos la tolerancia) o cuando el estado del sistema dice cumplido, finalizado, cerrado, liquidado o anulado.</p>
+    <label>Tolerancia: <input type="number" min="0" max="20" step="0.5" value="${state.settings.tolerancia}" data-act="tolerancia" style="width:80px"> %</label>
+  </div>
+  <div class="card">
+    <h3>Respaldo de datos</h3>
+    <p class="hint">Los datos quedan guardados <b>en este navegador, en esta computadora</b>. Descargá un respaldo con frecuencia: sirve para no perder nada y para pasar los datos a otra PC.</p>
+    <p>Último respaldo: <b>${state.lastBackup?fmtFechaHora(state.lastBackup):'nunca'}</b> · ${lista().length} contratos · ${(tam/1024).toFixed(0)} KB</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn pri" data-act="backup">💾 Descargar respaldo</button>
+      <button class="btn" data-act="restaurar">♻️ Restaurar respaldo</button>
+      <button class="btn danger" data-act="borrar-todo">🗑 Borrar todos los datos</button>
+    </div>
+  </div></div>`;
+}
+
+/* =========================================================================
+   Importación de Excel
+   ========================================================================= */
+let imp = null;
+function scoreSyn(h,s){ if(h===s) return 100+s.length; if(s.length>=3 && (' '+h+' ').includes(' '+s+' ')) return s.length; return 0; }
+function filasDeHoja(wb,name){ return XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:'',blankrows:true}); }
+function puntajeFila(row){ let n=0; for(const cell of row||[]){ const h=norm(cell); if(h && FIELDS.some(f=>f.syn.some(s=>scoreSyn(h,s)>0))) n++; } return n; }
+function detectarFilaEncabezado(rows){ let best=0, sc=-1; for(let r=0;r<Math.min(rows.length,30);r++){ const v=puntajeFila(rows[r]); if(v>sc){sc=v;best=r;} } return best; }
+function encabezados(){
+  const rows = imp.rows; let n = 0;
+  for(let r=imp.headerRow; r<Math.min(rows.length, imp.headerRow+50); r++) n = Math.max(n, (rows[r]||[]).length);
+  const h = rows[imp.headerRow] || [];
+  return Array.from({length:n}, (_,i)=> String(h[i]??'').trim() || `(columna ${XLSX.utils.encode_col(i)})`);
+}
+function autoMapear(){
+  const hs = encabezados(), saved = state.settings.mapping || {}, map = {}, used = new Set(), skip = new Set();
+  for(const f of FIELDS){
+    const w = saved[f.k]; if(!w) continue;
+    if(w==='__none__'){ skip.add(f.k); continue; }
+    const i = hs.findIndex((h,j)=>!used.has(j) && norm(h)===w);
+    if(i>=0){ map[f.k]=i; used.add(i); }
+  }
+  const cands = [];
+  hs.forEach((h,i)=>{ const nh=norm(h); if(!nh) return;
+    FIELDS.forEach((f,fi)=>{ let b=0; for(const s of f.syn) b=Math.max(b,scoreSyn(nh,s)); if(b>0) cands.push({k:f.k,i,b,fi}); }); });
+  cands.sort((a,b)=>b.b-a.b || a.fi-b.fi);
+  for(const c of cands){ if(c.k in map || skip.has(c.k) || used.has(c.i)) continue; map[c.k]=c.i; used.add(c.i); }
+  imp.map = map;
+  const hk = map.kgContratados!=null ? norm(hs[map.kgContratados]) : '';
+  imp.tons = /\b(tn|tns|ton|toneladas)\b/.test(hk);
+}
+function elegirHoja(name){
+  imp.sheetName = name; imp.rows = filasDeHoja(imp.wb,name);
+  imp.headerRow = detectarFilaEncabezado(imp.rows); autoMapear();
+}
+function abrirArchivo(file){
+  const rd = new FileReader();
+  rd.onload = e => {
+    try{
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array', cellDates:false});
+      imp = {fileName:file.name, wb, dupMode:state.settings.dupMode||'ultima'};
+      let best = wb.SheetNames[0], bs = -1;
+      for(const n of wb.SheetNames){ const rows=filasDeHoja(wb,n); const s=puntajeFila(rows[detectarFilaEncabezado(rows)]); if(s>bs){bs=s;best=n;} }
+      elegirHoja(best);
+      pasoMapeo();
+      $('#dlg-import').showModal();
+    }catch(err){ alert('No se pudo leer el archivo: '+err.message); }
+  };
+  rd.readAsArrayBuffer(file);
+}
+function leerRegistros(){
+  const m = imp.map, factor = imp.tons ? 1000 : 1, out = [], errores = [];
+  for(let r=imp.headerRow+1; r<imp.rows.length; r++){
+    const row = imp.rows[r];
+    if(!row || row.every(v=>v===''||v==null)) continue;
+    const raw = row[m.nro];
+    if(raw==='' || raw==null || /total/i.test(String(raw))) continue;
+    const num = numeroDe(raw);
+    if(num==null){ errores.push(`Fila ${r+1}: número de contrato no válido (“${raw}”)`); continue; }
+    const rec = {_fila:r+1, key:claveNro(raw), nro:num, nroTxt:String(typeof raw==='number'?Math.round(raw):raw).trim()};
+    for(const f of FIELDS){
+      if(f.k==='nro' || m[f.k]==null) continue;
+      const v = row[m[f.k]];
+      if(f.type==='num'){ let n=parseNum(v); if(n!=null && (f.k==='kgContratados'||f.k==='kgEntregados')) n*=factor; rec[f.k]=n; }
+      else if(f.type==='date') rec[f.k] = parseDate(v);
+      else rec[f.k] = String(v??'').trim();
+    }
+    out.push(rec);
+  }
+  const byKey = new Map(), dups = new Set();
+  for(const rec of out){
+    const prev = byKey.get(rec.key);
+    if(!prev){ byKey.set(rec.key, rec); continue; }
+    dups.add(rec.nroTxt);
+    if(imp.dupMode==='sumar'){
+      for(const k of ['kgEntregados']) if(m[k]!=null) prev[k] = (prev[k]||0) + (rec[k]||0);
+    } else {
+      for(const k in rec) if(rec[k]!=='' && rec[k]!=null) prev[k] = rec[k];
+    }
+  }
+  return {recs:[...byKey.values()], errores, dups:[...dups]};
+}
+function iguales(a,b,type){
+  if(type==='num') return Math.abs((+a||0)-(+b||0)) < 0.5;
+  return String(a??'').trim() === String(b??'').trim();
+}
+function motivoFinalizacion(c){
+  const tol = (+state.settings.tolerancia||0)/100;
+  const est = norm(c.estadoSistema);
+  if(est && RE_FINALIZADO.test(est)) return `Estado en sistema: ${c.estadoSistema}`;
+  if((c.kgContratados||0)>0 && (c.kgEntregados||0) >= c.kgContratados*(1-tol) - 0.5) return 'Entrega completa';
+  return '';
+}
+function contratoDesdeRegistro(rec){
+  const c = {key:rec.key, nro:rec.nro, nroTxt:rec.nroTxt};
+  for(const f of FIELDS) if(f.k!=='nro' && f.k!=='cuenta') c[f.k] = rec[f.k] ?? (f.type==='num' ? null : '');
+  c.kgContratados = rec.kgContratados ?? 0;
+  c.kgEntregados = rec.kgEntregados ?? 0;
+  c.cuenta = detectarCuenta(rec.cuenta) || detectarCuenta(rec.vendedor);
+  c.cuentaManual = false; c.estado = 'Activo'; c.fechaFin = ''; c.motivoFin = '';
+  c.alta = ahora(); c.actualizado = c.alta; c.historial = [];
+  return c;
+}
+function analizar(){
+  const {recs, errores, dups} = leerRegistros();
+  const A = {nuevos:[], cambios:[], finalizar:[], ausentes:[], errores, dups, sinCambios:0, total:recs.length};
+  const vistos = new Set();
+  for(const rec of recs){
+    vistos.add(rec.key);
+    const ex = state.contracts[rec.key];
+    if(!ex){ const c=contratoDesdeRegistro(rec); A.nuevos.push({key:rec.key, c, fin:motivoFinalizacion(c), sel:true}); continue; }
+    const cambios = [];
+    for(const f of FIELDS){
+      if(f.k==='nro' || f.k==='cuenta' || imp.map[f.k]==null) continue;
+      const nv = rec[f.k];
+      if(nv==null || nv==='') continue;           // un dato vacío en el archivo no borra lo que ya tenemos
+      if(!iguales(ex[f.k], nv, f.type)) cambios.push({k:f.k, de:ex[f.k], a:nv});
+    }
+    if(['C2','REV'].includes(tipoDe(ex)) && !ex.cuentaManual){
+      const cta = detectarCuenta(rec.cuenta) || detectarCuenta(rec.vendedor);
+      if(cta && cta!==ex.cuenta) cambios.push({k:'cuenta', de:ex.cuenta, a:cta});
+    }
+    if(cambios.length) A.cambios.push({key:rec.key, cambios, sel:true}); else A.sinCambios++;
+    if(ex.estado!=='Finalizado'){
+      const merged = {...ex}; cambios.forEach(ch=>merged[ch.k]=ch.a);
+      const fin = motivoFinalizacion(merged);
+      if(fin) A.finalizar.push({key:rec.key, motivo:fin, kc:merged.kgContratados, ke:merged.kgEntregados, sel:true});
+    }
+  }
+  for(const c of lista()) if(c.estado!=='Finalizado' && !vistos.has(c.key)) A.ausentes.push({key:c.key, sel:false});
+  return A;
+}
+function finalizarContrato(c, motivo, ts){
+  c.estado='Finalizado'; c.fechaFin=hoyISO(); c.motivoFin=motivo; c.actualizado=ts;
+  (c.historial ||= []).push({ts, txt:`Finalizado: ${motivo}`});
+}
+function aplicarImportacion(){
+  const A = imp.analysis, ts = ahora(), det = [];
+  let nN=0, nC=0, nF=0;
+  for(const it of A.nuevos) if(it.sel){
+    const c = it.c; c.historial = [{ts, txt:`Alta desde ${imp.fileName}`}];
+    if(it.fin){ finalizarContrato(c, it.fin, ts); nF++; }
+    state.contracts[it.key] = c; nN++;
+    det.push(`Alta contrato ${c.nroTxt} (${TIPOS[tipoDe(c)].short})${it.fin?' — finalizado: '+it.fin:''}`);
+  }
+  for(const it of A.cambios) if(it.sel){
+    const c = state.contracts[it.key]; const txt = it.cambios.map(descCambio).join('; ');
+    it.cambios.forEach(ch=>c[ch.k]=ch.a); c.actualizado=ts; (c.historial ||= []).push({ts, txt}); nC++;
+    det.push(`Contrato ${c.nroTxt}: ${txt}`);
+  }
+  const fins = [...A.finalizar, ...A.ausentes.map(x=>Object.assign(x,{motivo:'No figura en el archivo del sistema'}))];
+  for(const it of fins) if(it.sel){
+    const c = state.contracts[it.key];
+    if(!c || c.estado==='Finalizado') continue;
+    finalizarContrato(c, it.motivo, ts); nF++;
+    det.push(`Contrato ${c.nroTxt} finalizado: ${it.motivo}`);
+  }
+  // recordar el mapeo de columnas para la próxima vez
+  const hs = encabezados(), mp = {};
+  for(const f of FIELDS) mp[f.k] = imp.map[f.k]!=null ? norm(hs[imp.map[f.k]]) : '__none__';
+  state.settings.mapping = mp; state.settings.dupMode = imp.dupMode;
+  state.log.unshift({ts, archivo:imp.fileName, nuevos:nN, cambios:nC, finalizados:nF, detalle:det});
+  guardar();
+  $('#dlg-import').close(); imp = null;
+  toast(`Listo: ${nN} nuevos, ${nC} actualizados, ${nF} finalizados`);
+  render();
+}
+
+/* ---------- Pantallas del importador ---------- */
+function pasoMapeo(){
+  const hs = encabezados(), m = imp.map;
+  const opts = sel => `<option value="">— no usar —</option>` + hs.map((h,j)=>`<option value="${j}" ${sel===j?'selected':''}>${XLSX.utils.encode_col(j)}: ${esc(h)}</option>`).join('');
+  const muestra = (()=>{ try{ return leerRegistros().recs.slice(0,5); }catch(e){ return []; } })();
+  const camposMuestra = FIELDS.filter(f=>m[f.k]!=null).slice(0,9);
+  $('#dlg-import').innerHTML = `
+  <div class="dlg-h"><h3>Importar: ${esc(imp.fileName)}</h3><span class="muted">Paso 1 de 2 · Columnas</span></div>
+  <div class="dlg-b">
+    <div class="filtros">
+      <label>Hoja: <select data-imp="hoja">${imp.wb.SheetNames.map(n=>`<option ${n===imp.sheetName?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+      <label>Fila de encabezados: <input type="number" min="1" value="${imp.headerRow+1}" data-imp="fila" style="width:70px"></label>
+      <label><input type="checkbox" data-imp="tons" ${imp.tons?'checked':''}> Las cantidades están en toneladas (convertir a kg)</label>
+      <label>Si un contrato aparece en varias filas:
+        <select data-imp="dup"><option value="ultima" ${imp.dupMode==='ultima'?'selected':''}>usar la última fila</option><option value="sumar" ${imp.dupMode==='sumar'?'selected':''}>sumar los kg entregados</option></select></label>
+    </div>
+    <p class="hint">Revisá qué columna del Excel corresponde a cada dato. Se reconocen solas por el nombre del encabezado y la próxima vez se recuerda lo que elijas acá. Solo el <b>N° de contrato</b> es obligatorio.</p>
+    <div class="mapgrid">${FIELDS.map(f=>`<label><span>${f.label}${f.req?' *':''}</span><select data-map="${f.k}">${opts(m[f.k])}</select></label>`).join('')}</div>
+    <h2>Vista previa (primeras filas)</h2>
+    ${m.nro==null ? '<div class="alerta bad">Elegí la columna del N° de contrato.</div>' :
+      muestra.length ? `<div class="tablewrap"><table><thead><tr><th>Fila</th><th>N°</th><th>Tipo</th>${camposMuestra.filter(f=>f.k!=='nro').map(f=>`<th>${f.label}</th>`).join('')}</tr></thead>
+      <tbody>${muestra.map(r=>`<tr><td>${r._fila}</td><td>${esc(r.nroTxt)}</td><td><span class="badge b-${clasificar(r.nro)}">${TIPOS[clasificar(r.nro)].short}</span></td>${camposMuestra.filter(f=>f.k!=='nro').map(f=>`<td>${esc(valorTxt(f.k,r[f.k]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      : '<div class="alerta">No se encontraron filas con número de contrato debajo de la fila de encabezados.</div>'}
+  </div>
+  <div class="dlg-f"><button class="btn" data-act="imp-cancelar">Cancelar</button><button class="btn pri" data-act="imp-analizar" ${m.nro==null?'disabled':''}>Analizar cambios →</button></div>`;
+}
+function pasoRevision(){
+  const A = imp.analysis;
+  const C = k => state.contracts[k];
+  const chk = (sec,i,on) => `<input type="checkbox" data-sel="${sec}:${i}" ${on?'checked':''}>`;
+  const all = (sec,arr) => `<input type="checkbox" title="Marcar / desmarcar todos" data-selall="${sec}" ${arr.every(x=>x.sel)?'checked':''}>`;
+  const tb = c => `<span class="badge b-${tipoDe(c)}">${TIPOS[tipoDe(c)].short}</span>`;
+  let h = `<div class="resumen-imp">
+    <span class="pill act">${A.nuevos.length} nuevos</span>
+    <span class="pill">${A.cambios.length} con cambios</span>
+    <span class="pill">${A.finalizar.length} para finalizar</span>
+    <span class="pill prox">${A.ausentes.length} activos que no figuran</span>
+    <span class="pill fin">${A.sinCambios} sin cambios</span>
+    ${A.errores.length?`<span class="pill venc">${A.errores.length} filas con error</span>`:''}</div>
+    <p class="hint">Revisá y destildá lo que no quieras aplicar. Nada se guarda hasta que presiones <b>Aplicar cambios</b>.</p>`;
+  if(A.nuevos.length) h += `<details class="sec" open><summary>Contratos nuevos (${A.nuevos.length})</summary><div><table>
+    <thead><tr><th>${all('nuevos',A.nuevos)}</th><th>N°</th><th>Tipo</th><th>Negocio</th><th>Vendedor</th><th>Grano</th><th class="n">Kg contr.</th><th class="n">Kg entr.</th><th>Nota</th></tr></thead><tbody>
+    ${A.nuevos.map((it,i)=>{ const c=it.c, t=tipoDe(c); return `<tr><td>${chk('nuevos',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td>${negocioDe(c)?esc(cuentaLabel(negocioDe(c))):'<span style="color:var(--bad)">Sin asignar</span>'}</td><td>${esc(c.vendedor)}</td><td>${esc(c.grano)}</td><td class="n">${fmtKg(c.kgContratados)}</td><td class="n">${fmtKg(c.kgEntregados)}</td>
+      <td>${it.fin?`<span class="pill fin">Entra finalizado: ${esc(it.fin)}</span>`:''}${t==='REV'?'<span class="pill venc">Numeración fuera de rango</span>':''}</td></tr>`; }).join('')}
+    </tbody></table></div></details>`;
+  if(A.cambios.length) h += `<details class="sec" open><summary>Contratos con cambios (${A.cambios.length})</summary><div><table>
+    <thead><tr><th>${all('cambios',A.cambios)}</th><th>N°</th><th>Tipo</th><th>Cambios</th></tr></thead><tbody>
+    ${A.cambios.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('cambios',i,it.sel)}</td><td>${esc(c.nroTxt)}${c.estado==='Finalizado'?' <span class="pill fin">Finalizado</span>':''}</td><td>${tb(c)}</td>
+      <td class="chg">${it.cambios.map(ch=>`<div><b>${esc(FIELD[ch.k]?.label||ch.k)}:</b> ${esc(valorTxt(ch.k,ch.de))} → <b>${esc(valorTxt(ch.k,ch.a))}</b></div>`).join('')}</td></tr>`; }).join('')}
+    </tbody></table></div></details>`;
+  if(A.finalizar.length) h += `<details class="sec" open><summary>Para dar por finalizados (${A.finalizar.length})</summary><div><table>
+    <thead><tr><th>${all('finalizar',A.finalizar)}</th><th>N°</th><th>Tipo</th><th class="n">Kg contr.</th><th class="n">Kg entr.</th><th>Motivo</th></tr></thead><tbody>
+    ${A.finalizar.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('finalizar',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td class="n">${fmtKg(it.kc)}</td><td class="n">${fmtKg(it.ke)}</td><td>${esc(it.motivo)}</td></tr>`; }).join('')}
+    </tbody></table></div></details>`;
+  if(A.ausentes.length) h += `<details class="sec"><summary>Activos que no figuran en este archivo (${A.ausentes.length})</summary><div>
+    <p class="hint">Están activos en la planilla pero no vinieron en el archivo. Si el sistema solo exporta los contratos vigentes, probablemente estén terminados: tildá los que quieras finalizar.</p><table>
+    <thead><tr><th>${all('ausentes',A.ausentes)}</th><th>N°</th><th>Tipo</th><th>Vendedor</th><th>Grano</th><th class="n">Kg contr.</th><th class="n">Kg entr.</th><th class="n">Kg pend.</th></tr></thead><tbody>
+    ${A.ausentes.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('ausentes',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td>${esc(c.vendedor)}</td><td>${esc(c.grano)}</td><td class="n">${fmtKg(c.kgContratados)}</td><td class="n">${fmtKg(c.kgEntregados)}</td><td class="n">${fmtKg(pend(c))}</td></tr>`; }).join('')}
+    </tbody></table></div></details>`;
+  if(A.errores.length || A.dups.length) h += `<details class="sec"><summary>Advertencias (${A.errores.length + (A.dups.length?1:0)})</summary><div><ul>
+    ${A.errores.map(e=>`<li>${esc(e)}</li>`).join('')}
+    ${A.dups.length?`<li>Contratos repetidos en varias filas (${imp.dupMode==='sumar'?'se sumaron los kg entregados':'se tomó la última fila'}): ${A.dups.map(esc).join(', ')}</li>`:''}</ul></div></details>`;
+  if(!A.nuevos.length && !A.cambios.length && !A.finalizar.length && !A.ausentes.length) h += '<div class="vacio">El archivo no trae novedades: todo coincide con lo que ya está cargado.</div>';
+  $('#dlg-import').innerHTML = `
+  <div class="dlg-h"><h3>Importar: ${esc(imp.fileName)}</h3><span class="muted">Paso 2 de 2 · Revisar cambios (${A.total} contratos leídos)</span></div>
+  <div class="dlg-b">${h}</div>
+  <div class="dlg-f"><button class="btn" data-act="imp-volver">← Volver</button><button class="btn" data-act="imp-cancelar">Cancelar</button><button class="btn pri" data-act="imp-aplicar">Aplicar cambios</button></div>`;
+}
+
+/* =========================================================================
+   Alta / edición manual
+   ========================================================================= */
+let editKey = null;
+const CAMPOS_FORM = ['fecha','vendedor','comprador','corredor','grano','cosecha','kgContratados','kgEntregados','precio','moneda','entregaDesde','entregaHasta','destino','estadoSistema','observaciones'];
+function abrirEdicion(key){
+  editKey = key;
+  const c = key ? state.contracts[key] : {nroTxt:'', cuenta:'', estado:'Activo', kgContratados:0, kgEntregados:0, historial:[]};
+  const campo = k => { const f=FIELD[k]; const v=c[k]??'';
+    if(k==='observaciones') return `<label class="full">${f.label}<textarea name="${k}" rows="2">${esc(v)}</textarea></label>`;
+    const type = f.type==='date' ? 'date' : f.type==='num' ? 'number' : 'text';
+    return `<label>${f.label}<input type="${type}" ${f.type==='num'?'step="any"':''} name="${k}" value="${esc(v)}"></label>`; };
+  const t = key ? tipoDe(c) : null;
+  $('#dlg-edit').innerHTML = `
+  <form method="dialog" id="form-edit">
+  <div class="dlg-h"><h3>${key?`Contrato ${esc(c.nroTxt)}`:'Nuevo contrato'}</h3>${t?`<span class="badge b-${t}">${TIPOS[t].label}</span> <span class="muted">${TIPOS[t].cond}</span>`:''}
+    ${key?(c.estado==='Finalizado'?`<span class="pill fin">Finalizado ${fmtFecha(c.fechaFin)} · ${esc(c.motivoFin||'')}</span>`:'<span class="pill act">Activo</span>'):''}</div>
+  <div class="dlg-b">
+    <div class="form">
+      <label>N° contrato *<input type="text" name="nroTxt" value="${esc(c.nroTxt)}" ${key?'readonly':''} required></label>
+      <label>Negocio de (Condición 2)<select name="cuenta">${['','Rivara','LTV'].map(k=>`<option value="${k}" ${(c.cuenta||'')===k?'selected':''}>${cuentaLabel(k)}</option>`).join('')}</select></label>
+      ${CAMPOS_FORM.map(campo).join('')}
+    </div>
+    ${key && c.historial?.length ? `<h2>Historial del contrato</h2><ul class="chg">${[...c.historial].reverse().map(h=>`<li><b>${fmtFechaHora(h.ts)}</b> — ${esc(h.txt)}</li>`).join('')}</ul>`:''}
+  </div>
+  <div class="dlg-f">
+    ${key?`<button type="button" class="btn danger" data-act="ed-eliminar" style="margin-right:auto">Eliminar</button>
+      <button type="button" class="btn" data-act="ed-estado">${c.estado==='Finalizado'?'Reactivar':'Dar por finalizado'}</button>`:''}
+    <button type="button" class="btn" data-act="ed-cerrar">Cancelar</button>
+    <button type="submit" class="btn pri">Guardar</button>
+  </div></form>`;
+  $('#dlg-edit').showModal();
+}
+function guardarEdicion(form){
+  const fd = new FormData(form), ts = ahora();
+  const leer = k => { const f=FIELD[k]; const v=String(fd.get(k)??'').trim(); return f.type==='num' ? (v===''?null:parseFloat(v)) : v; };
+  let c;
+  if(!editKey){
+    const raw = String(fd.get('nroTxt')||'').trim();
+    const num = numeroDe(raw), key = claveNro(raw);
+    if(num==null){ alert('Ingresá un número de contrato válido.'); return false; }
+    if(state.contracts[key]){ alert('Ya existe el contrato '+raw+'.'); return false; }
+    c = contratoDesdeRegistro({key, nro:num, nroTxt:raw});
+    CAMPOS_FORM.forEach(k=>c[k]=leer(k)); c.kgContratados ||= 0; c.kgEntregados ||= 0;
+    c.cuenta = fd.get('cuenta')||''; c.cuentaManual = !!c.cuenta;
+    c.historial = [{ts, txt:'Alta manual'}];
+    state.contracts[key] = c;
+    state.log.unshift({ts, archivo:'Carga manual', nuevos:1, cambios:0, finalizados:0, detalle:[`Alta manual contrato ${raw}`]});
+  } else {
+    c = state.contracts[editKey]; const cambios = [];
+    for(const k of CAMPOS_FORM){ const v=leer(k); if(!iguales(c[k],v,FIELD[k].type) || (FIELD[k].type==='num' && (c[k]==null)!==(v==null))) cambios.push({k,de:c[k],a:v}); }
+    const cta = fd.get('cuenta')||'';
+    if(cta!==(c.cuenta||'')) cambios.push({k:'cuenta',de:c.cuenta,a:cta});
+    if(!cambios.length) return true;
+    cambios.forEach(ch=>c[ch.k]=ch.a);
+    if(cambios.some(ch=>ch.k==='cuenta')) c.cuentaManual = true;
+    c.actualizado = ts; const txt = 'Edición manual — ' + cambios.map(descCambio).join('; ');
+    (c.historial ||= []).push({ts, txt});
+    state.log.unshift({ts, archivo:'Edición manual', nuevos:0, cambios:1, finalizados:0, detalle:[`Contrato ${c.nroTxt}: ${txt}`]});
+  }
+  guardar(); toast('Contrato guardado'); render(); return true;
+}
+
+/* =========================================================================
+   Exportar a Excel
+   ========================================================================= */
+function serialExcel(iso){ if(!iso) return null; const [y,m,d]=iso.split('-').map(Number); return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000; }
+const EXP_COLS = [
+  ['N° contrato', c=>c.nro===+c.nroTxt?c.nro:c.nroTxt],
+  ['Tipo', c=>TIPOS[tipoDe(c)].label],
+  ['Negocio', c=>cuentaLabel(negocioDe(c))],
+  ['Condición', c=>TIPOS[tipoDe(c)].cond],
+  ['Fecha', c=>({d:c.fecha})],
+  ['Vendedor / Productor', c=>c.vendedor],
+  ['Comprador', c=>c.comprador],
+  ['Corredor', c=>c.corredor],
+  ['Grano', c=>c.grano],
+  ['Cosecha', c=>c.cosecha],
+  ['Kg contratados', c=>({kg:c.kgContratados})],
+  ['Kg entregados', c=>({kg:c.kgEntregados})],
+  ['Kg pendientes', c=>({kg:pend(c)})],
+  ['% cumplido', c=>({pct:pct(c)})],
+  ['Precio', c=>c.precio],
+  ['Moneda', c=>c.moneda],
+  ['Entrega desde', c=>({d:c.entregaDesde})],
+  ['Entrega hasta', c=>({d:c.entregaHasta})],
+  ['Destino', c=>c.destino],
+  ['Estado sistema', c=>c.estadoSistema],
+  ['Estado', c=>c.estado],
+  ['Fecha finalización', c=>({d:c.fechaFin})],
+  ['Motivo finalización', c=>c.motivoFin],
+  ['Observaciones', c=>c.observaciones],
+];
+function celda(v){
+  if(v && typeof v==='object'){
+    if('d' in v){ const s=serialExcel(v.d); return s==null?{t:'s',v:''}:{t:'n',v:s,z:'dd/mm/yyyy'}; }
+    if('kg' in v) return {t:'n', v:Math.round(v.kg||0), z:'#,##0'};
+    if('pct' in v) return isFinite(v.pct)?{t:'n',v:v.pct,z:'0%'}:{t:'s',v:''};
+  }
+  if(typeof v==='number') return {t:'n', v};
+  return {t:'s', v:v==null?'':String(v)};
+}
+function hojaContratos(arr){
+  arr = [...arr].sort((a,b)=>a.nro-b.nro);
+  const aoa = [EXP_COLS.map(c=>c[0]), ...arr.map(c=>EXP_COLS.map(([,f])=>f(c)))];
+  const ws = {};
+  aoa.forEach((row,r)=>row.forEach((v,ci)=>{ ws[XLSX.utils.encode_cell({r,c:ci})] = r===0?{t:'s',v}:celda(v); }));
+  if(arr.length){
+    const T = totales(arr), r = arr.length+1, idx = n => EXP_COLS.findIndex(c=>c[0]===n);
+    ws[XLSX.utils.encode_cell({r,c:0})] = {t:'s',v:'TOTAL'};
+    ws[XLSX.utils.encode_cell({r,c:idx('Kg contratados')})] = {t:'n',v:Math.round(T.kc),z:'#,##0'};
+    ws[XLSX.utils.encode_cell({r,c:idx('Kg entregados')})] = {t:'n',v:Math.round(T.ke),z:'#,##0'};
+    ws[XLSX.utils.encode_cell({r,c:idx('Kg pendientes')})] = {t:'n',v:Math.round(T.kp),z:'#,##0'};
+  }
+  ws['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:Math.max(1,arr.length+1), c:EXP_COLS.length-1}});
+  ws['!cols'] = EXP_COLS.map(([n])=>({wch:Math.max(10, n.length+2, /Vendedor|Comprador|Observ|Motivo|Tipo/.test(n)?26:0)}));
+  ws['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:Math.max(1,arr.length), c:EXP_COLS.length-1}})};
+  return ws;
+}
+function exportar(){
+  if(!lista().length){ toast('No hay contratos para exportar'); return; }
+  const wb = XLSX.utils.book_new(), act = activos();
+  const res = [['Resumen de contratos activos', '', '', '', ''], ['Generado', fmtFecha(hoyISO()), '', '', ''], [],
+    ['Tipo','Contratos','Kg contratados','Kg entregados','Kg pendientes']];
+  ORDEN_TIPOS.forEach(t=>{ const T=totales(act.filter(c=>tipoDe(c)===t)); if(T.n) res.push([TIPOS[t].label,T.n,{kg:T.kc},{kg:T.ke},{kg:T.kp}]); });
+  const TT = totales(act); res.push(['TOTAL',TT.n,{kg:TT.kc},{kg:TT.ke},{kg:TT.kp}], [], ['Negocio','Contratos','Kg contratados','Kg entregados','Kg pendientes']);
+  ['Rivara','LTV',''].forEach(k=>{ const T=totales(act.filter(c=>negocioDe(c)===k)); if(T.n) res.push([cuentaLabel(k),T.n,{kg:T.kc},{kg:T.ke},{kg:T.kp}]); });
+  res.push([], ['Grano','Contratos','Kg contratados','Kg entregados','Kg pendientes']);
+  [...new Set(act.map(c=>c.grano||'(sin grano)'))].sort().forEach(g=>{ const T=totales(act.filter(c=>(c.grano||'(sin grano)')===g)); res.push([g,T.n,{kg:T.kc},{kg:T.ke},{kg:T.kp}]); });
+  const wsR = {}; res.forEach((row,r)=>row.forEach((v,c)=>{ wsR[XLSX.utils.encode_cell({r,c})] = celda(v); }));
+  wsR['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:res.length-1,c:4}}); wsR['!cols'] = [{wch:30},{wch:11},{wch:16},{wch:16},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, wsR, 'Resumen');
+  XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='RIV')), 'Rivara Consignación');
+  XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='LTV')), 'Tranquera Verde');
+  XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='C2')), 'Condición 2');
+  const rev = act.filter(c=>tipoDe(c)==='REV'); if(rev.length) XLSX.utils.book_append_sheet(wb, hojaContratos(rev), 'A revisar');
+  XLSX.utils.book_append_sheet(wb, hojaContratos(lista().filter(c=>c.estado==='Finalizado')), 'Finalizados');
+  XLSX.writeFile(wb, `Contratos_${hoyISO()}.xlsx`);
+}
+
+/* =========================================================================
+   Respaldo
+   ========================================================================= */
+function backup(){
+  state.lastBackup = ahora(); guardar();
+  descargar(`contratos_respaldo_${hoyISO()}.json`, new Blob([JSON.stringify(state,null,1)],{type:'application/json'}));
+  render();
+}
+function restaurar(file){
+  const rd = new FileReader();
+  rd.onload = e => {
+    try{
+      const s = JSON.parse(e.target.result);
+      if(!s || typeof s.contracts!=='object') throw new Error('el archivo no es un respaldo de esta planilla');
+      if(!confirm(`Se reemplazarán los ${lista().length} contratos actuales por los ${Object.keys(s.contracts).length} del respaldo. ¿Continuar?`)) return;
+      const base = estadoInicial(); state = {...base, ...s, settings:{...base.settings, ...(s.settings||{})}};
+      guardar(); render(); toast('Respaldo restaurado');
+    }catch(err){ alert('No se pudo restaurar: '+err.message); }
+  };
+  rd.readAsText(file);
+}
+
+/* =========================================================================
+   Eventos
+   ========================================================================= */
+document.addEventListener('click', e=>{
+  const tab = e.target.closest('nav.tabs button');
+  if(tab){ ui.tab = tab.dataset.tab; render(); return; }
+  const el = e.target.closest('[data-act]'); if(!el) return;
+  const act = el.dataset.act;
+  if(el.tagName==='A') e.preventDefault();
+  switch(act){
+    case 'cargar-xlsx': $('#file-xlsx').value=''; $('#file-xlsx').click(); break;
+    case 'exportar': exportar(); break;
+    case 'nuevo': abrirEdicion(null); break;
+    case 'editar': abrirEdicion(el.dataset.key); break;
+    case 'ver-tipo': irAContratos({fTipo:el.dataset.tipo}); break;
+    case 'f-tipo': ui.fTipo = el.dataset.tipo; render(); break;
+    case 'sort': { const k=el.dataset.k; ui.sort = {k, dir: ui.sort.k===k ? -ui.sort.dir : 1}; render(); break; }
+    case 'backup': backup(); break;
+    case 'restaurar': $('#file-json').value=''; $('#file-json').click(); break;
+    case 'borrar-todo':
+      if(confirm('¿Borrar TODOS los contratos y el historial de este navegador? Esta acción no se puede deshacer.') && confirm('¿Seguro? Te recomendamos descargar un respaldo antes.')){
+        state = estadoInicial(); guardar(); render(); toast('Datos borrados'); }
+      break;
+    case 'imp-cancelar': $('#dlg-import').close(); imp=null; break;
+    case 'imp-analizar': imp.analysis = analizar(); pasoRevision(); break;
+    case 'imp-volver': pasoMapeo(); break;
+    case 'imp-aplicar': aplicarImportacion(); break;
+    case 'ed-cerrar': $('#dlg-edit').close(); break;
+    case 'ed-estado': {
+      const c = state.contracts[editKey], ts = ahora();
+      if(c.estado==='Finalizado'){
+        c.estado='Activo'; c.fechaFin=''; c.motivoFin=''; (c.historial ||= []).push({ts, txt:'Reactivado manualmente'});
+        state.log.unshift({ts, archivo:'Acción manual', nuevos:0, cambios:1, finalizados:0, detalle:[`Contrato ${c.nroTxt} reactivado`]});
+      } else {
+        const motivo = prompt('Motivo de finalización:', 'Finalizado manualmente'); if(motivo===null) break;
+        finalizarContrato(c, motivo||'Finalizado manualmente', ts);
+        state.log.unshift({ts, archivo:'Acción manual', nuevos:0, cambios:0, finalizados:1, detalle:[`Contrato ${c.nroTxt} finalizado: ${motivo}`]});
+      }
+      guardar(); $('#dlg-edit').close(); render(); break;
+    }
+    case 'ed-eliminar': {
+      const c = state.contracts[editKey];
+      if(!confirm(`¿Eliminar el contrato ${c.nroTxt}? (Si solo terminó, usá “Dar por finalizado”.)`)) break;
+      delete state.contracts[editKey];
+      state.log.unshift({ts:ahora(), archivo:'Acción manual', nuevos:0, cambios:0, finalizados:0, detalle:[`Contrato ${c.nroTxt} eliminado`]});
+      guardar(); $('#dlg-edit').close(); render(); toast('Contrato eliminado'); break;
+    }
+  }
+});
+document.addEventListener('submit', e=>{
+  if(e.target.id==='form-edit'){ e.preventDefault(); if(guardarEdicion(e.target)) $('#dlg-edit').close(); }
+});
+document.addEventListener('change', e=>{
+  const t = e.target;
+  if(t.id==='file-xlsx' && t.files[0]) return abrirArchivo(t.files[0]);
+  if(t.id==='file-json' && t.files[0]) return restaurar(t.files[0]);
+  if(t.dataset.ui && t.dataset.ui!=='q'){ ui[t.dataset.ui] = t.value; render(); return; }
+  if(t.dataset.act==='tolerancia'){ state.settings.tolerancia = Math.max(0, parseFloat(t.value)||0); guardar(); toast('Tolerancia guardada'); return; }
+  if(imp){
+    if(t.dataset.imp==='hoja'){ elegirHoja(t.value); pasoMapeo(); }
+    else if(t.dataset.imp==='fila'){ imp.headerRow = Math.max(0,(parseInt(t.value)||1)-1); autoMapear(); pasoMapeo(); }
+    else if(t.dataset.imp==='tons'){ imp.tons = t.checked; pasoMapeo(); }
+    else if(t.dataset.imp==='dup'){ imp.dupMode = t.value; pasoMapeo(); }
+    else if(t.dataset.map){
+      const k = t.dataset.map, v = t.value;
+      if(v===''){ delete imp.map[k]; }
+      else { const i=+v; for(const kk in imp.map) if(imp.map[kk]===i) delete imp.map[kk]; imp.map[k]=i; }
+      pasoMapeo();
+    }
+    else if(t.dataset.sel){ const [s,i]=t.dataset.sel.split(':'); imp.analysis[s][+i].sel = t.checked; }
+    else if(t.dataset.selall){ imp.analysis[t.dataset.selall].forEach(x=>x.sel=t.checked); pasoRevision(); }
+  }
+});
+document.addEventListener('input', e=>{
+  if(e.target.dataset.ui==='q'){
+    ui.q = e.target.value; const pos = e.target.selectionStart; render();
+    const inp = document.querySelector('[data-ui="q"]'); inp.focus(); inp.setSelectionRange(pos,pos);
+  }
+});
+
+if(typeof XLSX==='undefined'){
+  document.body.insertAdjacentHTML('afterbegin','<div class="alerta bad" style="margin:12px">No se encontró la librería de Excel (lib/xlsx.full.min.js). Asegurate de abrir index.html desde la carpeta completa del proyecto.</div>');
+}
+render();
+</script>
+</body>
+</html>
