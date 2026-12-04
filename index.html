@@ -125,8 +125,8 @@
    ========================================================================= */
 const TIPOS = {
   RIV: {label:'Rivara SA – Consignación', short:'Rivara Consig.', cond:'Condición 1', rango:'N° mayores a 5000'},
-  LTV: {label:'La Tranquera Verde',        short:'Tranquera Verde', cond:'Condición 1', rango:'N° 1000 a 5000'},
-  C2:  {label:'Condición 2',               short:'Condición 2',     cond:'Condición 2', rango:'N° de 2 o 3 dígitos'},
+  LTV: {label:'La Tranquera Verde',        short:'Tranquera Verde', cond:'Condición 1', rango:'N° 1811 a 5000'},
+  C2:  {label:'Condición 2',               short:'Condición 2',     cond:'Condición 2', rango:'N° menores a 1000'},
   REV: {label:'A revisar',                 short:'A revisar',       cond:'—',           rango:'sin datos suficientes'},
 };
 const ORDEN_TIPOS = ['RIV','LTV','C2','REV'];
@@ -137,8 +137,9 @@ const EMPRESA_EXCEL = {Rivara:'RIVARA', LTV:'LA TRANQUERA VERDE', '':''};
 function tipoPorNumero(n){
   if(n==null || isNaN(n) || n<1) return 'REV';
   if(n > 5000) return 'RIV';
-  if(n >= 1000) return 'LTV';
-  return 'C2';
+  if(n >= 1811) return 'LTV';
+  if(n < 1000) return 'C2';
+  return 'REV';   // 1000 a 1810: no corresponde a ningún rango
 }
 /* Tipo real: manda la CONDICIÓN y la EMPRESA cargadas; si faltan, la numeración */
 function tipoDe(c){
@@ -484,13 +485,13 @@ function vistaConfig(){
   return `<div class="twocol">
   <div class="card">
     <h3>Reglas de clasificación</h3>
-    <p class="hint">Mandan las columnas <b>CONDICIÓN</b> y <b>EMPRESA</b> del archivo. Si no vienen, se deduce por la numeración del contrato interno:</p>
+    <p class="hint">Los Excel del sistema no traen la condición: se asigna sola por la numeración del contrato interno y queda guardada. Si el archivo trae las columnas <b>CONDICIÓN</b> y <b>EMPRESA</b> (como la planilla de gestión), se respetan esas.</p>
     <table style="margin-top:8px"><thead><tr><th>Condición / Empresa</th><th>Numeración</th><th>Tipo</th></tr></thead><tbody>
       <tr><td>1 · Rivara</td><td>Mayor a 5000</td><td><span class="badge b-RIV">Rivara SA – Consignación</span></td></tr>
-      <tr><td>1 · La Tranquera Verde</td><td>1000 a 5000</td><td><span class="badge b-LTV">La Tranquera Verde</span></td></tr>
-      <tr><td>2 · Rivara o Tranquera</td><td>2 o 3 dígitos</td><td><span class="badge b-C2">Condición 2</span></td></tr>
+      <tr><td>1 · La Tranquera Verde</td><td>1811 a 5000</td><td><span class="badge b-LTV">La Tranquera Verde</span></td></tr>
+      <tr><td>2 · Rivara o Tranquera</td><td>Menores a 1000</td><td><span class="badge b-C2">Condición 2</span></td></tr>
     </tbody></table>
-    <p class="hint">Si la numeración no coincide con la condición/empresa cargada, el contrato se marca con ⚠️ para revisarlo.</p>
+    <p class="hint">En Condición 2 la empresa no se puede saber por el número: queda “Sin asignar” hasta que la elijas en el contrato. Si la numeración no coincide con la condición/empresa cargada, el contrato se marca con ⚠️.</p>
     <h3 style="margin-top:18px">Cumplimiento automático</h3>
     <p class="hint">Al importar, se propone marcar un contrato como cumplido cuando la columna CUMPLIDO dice “SI” (o el estado dice cumplido, finalizado, anulado…) o cuando lo entregado llega a los KG contratados, menos la tolerancia.</p>
     <label>Tolerancia: <input type="number" min="0" max="20" step="0.5" value="${state.settings.tolerancia}" data-act="tolerancia" style="width:80px"> %</label>
@@ -512,6 +513,11 @@ function vistaConfig(){
    ========================================================================= */
 let imp = null;
 function scoreSyn(h,s){ if(h===s) return 100+s.length; if(s.length>=3 && (' '+h+' ').includes(' '+s+' ')) return s.length; return 0; }
+function hojasVisibles(wb){
+  const info = (wb.Workbook && wb.Workbook.Sheets) || [];
+  const vis = wb.SheetNames.filter((n,i)=>!(info[i] && info[i].Hidden));
+  return vis.length ? vis : wb.SheetNames;
+}
 function filasDeHoja(wb,name){ return XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:'',blankrows:true}); }
 function puntajeFila(row){ let n=0; for(const cell of row||[]){ const h=norm(cell); if(h && FIELDS.some(f=>f.syn.some(s=>scoreSyn(h,s)>0))) n++; } return n; }
 function detectarFilaEncabezado(rows){ let best=0, sc=-1; for(let r=0;r<Math.min(rows.length,30);r++){ const v=puntajeFila(rows[r]); if(v>sc){sc=v;best=r;} } return best; }
@@ -549,8 +555,10 @@ function abrirArchivo(file){
       const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array', cellDates:false});
       imp = {fileName:file.name, wb, dupMode:state.settings.dupMode||'ultima'};
       // elegir la hoja que mejor se parece a una planilla de contratos
-      let best = wb.SheetNames[0], bs = -1;
-      for(const n of wb.SheetNames){
+      imp.hojas = hojasVisibles(wb);
+      let best = imp.hojas.find(n=>/^\s*contratos\s*$/i.test(n)), bs = best ? Infinity : -1;
+      if(!best) best = imp.hojas[0];
+      if(bs<0) for(const n of imp.hojas){
         const rows = filasDeHoja(wb,n), hr = detectarFilaEncabezado(rows);
         const s = puntajeFila(rows[hr]) + (/contrat/i.test(n)?3:0);
         if(s>bs){bs=s;best=n;}
@@ -605,6 +613,10 @@ function contratoDesdeRegistro(rec){
   for(const f of FIELDS) if(f.k!=='nro') c[f.k] = rec[f.k] ?? (f.type==='num'||f.type==='cond' ? null : '');
   c.kgContratados = rec.kgContratados ?? 0;
   c.kgEntregados = rec.kgEntregados ?? 0;
+  // los Excel del sistema no traen condición/empresa: se completan por la numeración
+  const tn = tipoPorNumero(c.nro);
+  if(c.condicion==null) c.condicion = tn==='C2' ? 2 : (tn==='RIV'||tn==='LTV') ? 1 : null;
+  if(!c.empresa && c.condicion===1 && (tn==='RIV'||tn==='LTV')) c.empresa = tn==='RIV' ? 'Rivara' : 'LTV';
   c.empresaManual = false; c.estado = 'Activo'; c.fechaFin = ''; c.motivoFin = '';
   c.alta = ahora(); c.actualizado = c.alta; c.historial = [];
   return c;
@@ -681,7 +693,7 @@ function pasoMapeo(){
   <div class="dlg-h"><h3>Importar: ${esc(imp.fileName)}</h3><span class="muted">Paso 1 de 2 · Columnas</span></div>
   <div class="dlg-b">
     <div class="filtros">
-      <label>Hoja: <select data-imp="hoja">${imp.wb.SheetNames.map(n=>`<option ${n===imp.sheetName?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+      <label>Hoja: <select data-imp="hoja">${imp.hojas.map(n=>`<option ${n===imp.sheetName?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
       <label>Fila de encabezados: <input type="number" min="1" value="${imp.headerRow+1}" data-imp="fila" style="width:70px"></label>
       <label><input type="checkbox" data-imp="tons" ${imp.tons?'checked':''}> Las cantidades están en toneladas (convertir a kg)</label>
       <label>Si un contrato aparece en varias filas:

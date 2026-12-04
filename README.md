@@ -20,15 +20,17 @@ Ese mismo Excel se puede volver a importar.
 
 ## Clasificación
 
-Mandan las columnas **CONDICION** y **EMPRESA**. Si el archivo no las trae, se deduce el tipo por la numeración del contrato interno:
+Los Excel del sistema no traen la condición: se asigna sola por la numeración del contrato interno y queda guardada. Si el archivo trae **CONDICION** y **EMPRESA** (como la planilla de gestión), se respetan esas columnas.
 
 | Condición / Empresa     | Numeración    | Tipo                     |
 |-------------------------|---------------|--------------------------|
 | 1 · Rivara              | > 5000        | Rivara SA – Consignación |
-| 1 · La Tranquera Verde  | 1000 – 5000   | La Tranquera Verde       |
-| 2 · Rivara o Tranquera  | 2 o 3 dígitos | Condición 2              |
+| 1 · La Tranquera Verde  | 1811 – 5000   | La Tranquera Verde       |
+| 2 · Rivara o Tranquera  | menor a 1000  | Condición 2              |
 
-Si la numeración no coincide con la condición/empresa cargada, el contrato se marca con ⚠️.
+En Condición 2 la empresa no se deduce del número: queda "Sin asignar" hasta elegirla en el contrato. Los números del 1000 al 1810 quedan "A revisar". Si la numeración no coincide con la condición/empresa cargada, el contrato se marca con ⚠️.
+
+Del Excel solo se lee la hoja **Contratos**; las hojas ocultas se ignoran.
 
 ## Cumplidos
 
