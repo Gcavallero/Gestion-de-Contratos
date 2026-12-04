@@ -48,6 +48,7 @@
   th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
   th{font-weight:600;font-size:12px;color:var(--muted);background:#fafbf9;position:sticky;top:0;z-index:1;white-space:nowrap}
   td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tablewrap td{white-space:nowrap}
   tfoot td{font-weight:600;background:#fafbf9}
   .tablewrap{border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:70vh;background:var(--panel)}
   tbody tr.clic{cursor:pointer} tbody tr.clic:hover{background:#f6f8f4}
@@ -98,7 +99,7 @@
     <div class="sub">Rivara SA · La Tranquera Verde</div>
   </div>
   <div class="acciones">
-    <button class="btn pri" data-act="cargar-xlsx">📥 Cargar Excel del sistema</button>
+    <button class="btn pri" data-act="cargar-xlsx">📥 Cargar Excel</button>
     <button class="btn" data-act="exportar">📤 Exportar Excel</button>
     <button class="btn" data-act="nuevo">＋ Nuevo contrato</button>
   </div>
@@ -123,58 +124,72 @@
    Reglas del negocio
    ========================================================================= */
 const TIPOS = {
-  RIV: {label:'Rivara SA – Consignación', short:'Rivara Consig.', cond:'Condición 1', rango:'mayores a 5000'},
-  LTV: {label:'La Tranquera Verde',        short:'Tranquera Verde', cond:'Condición 1', rango:'2001 a 5000'},
-  C2:  {label:'Condición 2',               short:'Condición 2',     cond:'Condición 2', rango:'100 a 999'},
-  REV: {label:'A revisar',                 short:'A revisar',       cond:'—',           rango:'fuera de los rangos'},
+  RIV: {label:'Rivara SA – Consignación', short:'Rivara Consig.', cond:'Condición 1', rango:'N° mayores a 5000'},
+  LTV: {label:'La Tranquera Verde',        short:'Tranquera Verde', cond:'Condición 1', rango:'N° 1000 a 5000'},
+  C2:  {label:'Condición 2',               short:'Condición 2',     cond:'Condición 2', rango:'N° de 2 o 3 dígitos'},
+  REV: {label:'A revisar',                 short:'A revisar',       cond:'—',           rango:'sin datos suficientes'},
 };
 const ORDEN_TIPOS = ['RIV','LTV','C2','REV'];
-const CUENTAS = {Rivara:'Rivara SA', LTV:'La Tranquera Verde', '':'Sin asignar'};
+const EMPRESAS = {Rivara:'Rivara SA', LTV:'La Tranquera Verde', '':'Sin asignar'};
+const EMPRESA_EXCEL = {Rivara:'RIVARA', LTV:'LA TRANQUERA VERDE', '':''};
 
-function clasificar(num){
-  if(num==null || isNaN(num)) return 'REV';
-  if(num > 5000) return 'RIV';
-  if(num > 2000) return 'LTV';
-  if(num >= 100 && num <= 999) return 'C2';
-  return 'REV';
+/* Tipo según la numeración (se usa cuando el archivo no trae condición / empresa) */
+function tipoPorNumero(n){
+  if(n==null || isNaN(n) || n<1) return 'REV';
+  if(n > 5000) return 'RIV';
+  if(n >= 1000) return 'LTV';
+  return 'C2';
 }
-const tipoDe = c => clasificar(c.nro);
-function negocioDe(c){
+/* Tipo real: manda la CONDICIÓN y la EMPRESA cargadas; si faltan, la numeración */
+function tipoDe(c){
+  if(c.condicion===2) return 'C2';
+  if(c.condicion===1){
+    if(c.empresa==='Rivara') return 'RIV';
+    if(c.empresa==='LTV') return 'LTV';
+    const t = tipoPorNumero(c.nro); return t==='C2' ? 'REV' : t;
+  }
+  return tipoPorNumero(c.nro);
+}
+function empresaDe(c){
+  if(c.empresa) return c.empresa;
   const t = tipoDe(c);
-  if(t==='RIV') return 'Rivara';
-  if(t==='LTV') return 'LTV';
-  return c.cuenta || '';
+  return t==='RIV' ? 'Rivara' : t==='LTV' ? 'LTV' : '';
 }
-function detectarCuenta(txt){
+function condicionDe(c){
+  if(c.condicion===1 || c.condicion===2) return c.condicion;
+  const t = tipoDe(c);
+  return t==='C2' ? 2 : (t==='RIV'||t==='LTV') ? 1 : null;
+}
+const inconsistente = c => tipoDe(c)!=='REV' && tipoPorNumero(c.nro)!==tipoDe(c);
+function detectarEmpresa(txt){
   const t = norm(txt);
   if(!t) return '';
-  if(t.includes('rivara')) return 'Rivara';
-  if(t.includes('tranquera')) return 'LTV';
+  if(t.includes('rivara') || t==='rsa') return 'Rivara';
+  if(t.includes('tranquera') || t==='ltv') return 'LTV';
   return '';
 }
 
-/* Campos del contrato y nombres de columna que se reconocen automáticamente */
+/* Campos del contrato (mismo orden que la planilla) y nombres de columna que se reconocen */
 const FIELDS = [
-  {k:'nro', label:'N° contrato', req:true, syn:['nro contrato','n contrato','numero contrato','numero de contrato','nro de contrato','contrato','nro','numero','num','n','boleto','nro boleto']},
-  {k:'fecha', label:'Fecha', type:'date', syn:['fecha','fecha contrato','fecha de contrato','fecha concertacion','fecha de concertacion','fecha alta','f contrato']},
-  {k:'vendedor', label:'Vendedor / Productor', syn:['vendedor','productor','cliente','titular','razon social','nombre']},
-  {k:'cuenta', label:'Cuenta (Rivara / Tranquera)', syn:['cuenta','negocio','empresa','negocio de','cuenta de']},
-  {k:'comprador', label:'Comprador', syn:['comprador','exportador','destinatario','industria']},
+  {k:'fecha', label:'Fecha', type:'date', syn:['fecha','fecha contrato','fecha de contrato','fecha concertacion','fecha de concertacion','fecha alta']},
+  {k:'nro', label:'Cto. interno (N°)', req:true, syn:['cto interno','contrato interno','nro interno','numero interno','n interno','nro contrato','numero contrato','numero de contrato','nro de contrato','contrato','nro','numero','boleto']},
+  {k:'condicion', label:'Condición', type:'cond', syn:['condicion','cond']},
+  {k:'empresa', label:'Empresa', type:'empresa', syn:['empresa','cuenta','negocio','razon social','titular']},
+  {k:'grano', label:'Especie', syn:['especie','grano','producto','cereal','mercaderia']},
   {k:'corredor', label:'Corredor', syn:['corredor']},
-  {k:'grano', label:'Grano', syn:['grano','producto','cereal','especie','mercaderia','articulo']},
-  {k:'cosecha', label:'Cosecha', syn:['cosecha','campana']},
-  {k:'kgContratados', label:'Kg contratados', type:'num', syn:['kg contratados','kilos contratados','cantidad contratada','kgs contratados','cantidad','kilos','kg','kgs','toneladas','tn','tns','tn contratadas','toneladas contratadas']},
-  {k:'kgEntregados', label:'Kg entregados', type:'num', syn:['kg entregados','kilos entregados','kgs entregados','entregado','entregados','kg entregado','kilos aplicados','kg aplicados','aplicado','aplicados','cumplido','kg cumplidos','kilos cumplidos','tn entregadas','toneladas entregadas']},
-  {k:'precio', label:'Precio', type:'num', syn:['precio','precio unitario','precio tn','precio por tn','precio x tn']},
-  {k:'moneda', label:'Moneda', syn:['moneda','mon']},
-  {k:'entregaDesde', label:'Entrega desde', type:'date', syn:['entrega desde','desde','fecha desde','periodo desde','inicio entrega']},
-  {k:'entregaHasta', label:'Entrega hasta', type:'date', syn:['entrega hasta','hasta','fecha hasta','periodo hasta','vencimiento','vto','fin entrega']},
-  {k:'destino', label:'Destino / Lugar de entrega', syn:['destino','lugar de entrega','lugar entrega','puerto','planta']},
-  {k:'estadoSistema', label:'Estado (según sistema)', syn:['estado','situacion','status']},
-  {k:'observaciones', label:'Observaciones', syn:['observaciones','obs','observacion','comentarios','notas']},
+  {k:'ctoExterno', label:'CTO (corredor / comprador)', type:'txt', syn:['cto','nro cto','cto corredor','contrato corredor','cto comprador','contrato comprador']},
+  {k:'destino', label:'Destino', syn:['destino','comprador','destinatario']},
+  {k:'locDestino', label:'Loc. destino', syn:['loc destino','localidad destino','localidad','lugar de entrega','lugar entrega','puerto','planta']},
+  {k:'kgContratados', label:'KG contratados', type:'num', syn:['kg','kgs','kilos','kg contratados','kilos contratados','cantidad','cantidad contratada','toneladas','tn','tns']},
+  {k:'kgEntregados', label:'Entregado (kg)', type:'num', syn:['entregado','entregados','kg entregados','kilos entregados','kg entregado','aplicado','aplicados','kilos aplicados','kg aplicados','tn entregadas']},
+  {k:'estadoSistema', label:'Cumplido / estado', syn:['cumplido','estado','situacion','status']},
+  {k:'entrega', label:'Entrega (período)', syn:['entrega','periodo entrega','periodo de entrega','mes entrega','plazo entrega']},
+  {k:'cosecha', label:'Cosecha', type:'txt', syn:['cosecha','campana']},
+  {k:'precio', label:'Precio', type:'mixed', syn:['precio','precio unitario','precio tn','precio por tn','precio x tn']},
+  {k:'observaciones', label:'Observaciones', syn:['observaciones','obervaciones','obs','observacion','comentarios','notas']},
 ];
 const FIELD = Object.fromEntries(FIELDS.map(f=>[f.k,f]));
-const RE_FINALIZADO = /(cumplid|finaliz|cerrad|liquidad|anulad|terminad|completad)/;
+const RE_FINALIZADO = /(^si$|cumplid|finaliz|cerrad|liquidad|anulad|terminad|completad)/;
 
 /* =========================================================================
    Utilidades
@@ -184,16 +199,17 @@ const pad = n => String(n).padStart(2,'0');
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 function norm(s){ return String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
 function hoyISO(){ const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
-function sumarDias(iso,n){ const [y,m,d]=iso.split('-').map(Number); const dt=new Date(y,m-1,d+n); return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`; }
 const ahora = () => new Date().toISOString();
 function fmtFecha(iso){ if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${d}/${m}/${y}`; }
 function fmtFechaHora(iso){ return new Date(iso).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}); }
 function fmtKg(n){ return (n==null || n==='' || isNaN(n)) ? '' : Math.round(n).toLocaleString('es-AR'); }
 function fmtNum(n){ return (n==null || n==='' || isNaN(n)) ? '' : Number(n).toLocaleString('es-AR',{maximumFractionDigits:2}); }
 function fmtPct(n){ return isFinite(n) ? Math.round(n*100)+'%' : ''; }
-const pend = c => Math.max(0, (c.kgContratados||0) - (c.kgEntregados||0));
+const resto = c => (c.kgContratados||0) - (c.kgEntregados||0);
+const pend = c => Math.max(0, resto(c));
 const pct = c => (c.kgContratados>0) ? (c.kgEntregados||0)/c.kgContratados : NaN;
-const cuentaLabel = k => CUENTAS[k||''];
+const empresaLabel = k => EMPRESAS[k||''];
+const fmtPrecio = v => typeof v==='number' ? fmtNum(v) : (v||'');
 
 function parseNum(v){
   if(v==null || v==='') return null;
@@ -207,7 +223,7 @@ function parseNum(v){
   } else if(hc){
     s = /^-?\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g,'') : s.replace(',','.');
   } else if(hd){
-    if(/^-?\d{1,3}(\.\d{3}){2,}$/.test(s) || /^-?\d{1,3}\.\d{3}$/.test(s)) s = s.replace(/\./g,'');
+    if(/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,'');
   }
   const n = parseFloat(s);
   return isNaN(n) ? null : n;
@@ -236,22 +252,45 @@ function claveNro(v){
   const s = sinMiles(String(v??'').trim());
   return /^\d+$/.test(s) ? String(parseInt(s,10)) : s.toUpperCase().replace(/\s+/g,' ');
 }
-function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),2800); }
-function descargar(nombre, blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nombre; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
+/* Convierte el valor de una celda según el tipo de campo */
+function leerValor(f, v){
+  switch(f.type){
+    case 'num': return parseNum(v);
+    case 'date': return parseDate(v);
+    case 'cond': { const n = numeroDe(v); return (n===1||n===2) ? n : null; }
+    case 'empresa': return detectarEmpresa(v);
+    case 'txt': return typeof v==='number' ? String(Math.round(v*100)/100) : String(v??'').trim();
+    case 'mixed': {
+      if(typeof v==='number') return v;
+      const s = String(v??'').trim();
+      return /^[\d.,\s$]+$/.test(s) && s ? parseNum(s) : s;
+    }
+    default: return String(v??'').trim();
+  }
+}
+function iguales(a,b,type){
+  if(type==='num') return Math.abs((+a||0)-(+b||0)) < 0.5;
+  if(type==='cond') return (a||null)===(b||null);
+  if(type==='mixed' && typeof a==='number' && typeof b==='number') return Math.abs(a-b)<0.005;
+  return String(a??'').trim() === String(b??'').trim();
+}
 function valorTxt(k,v){
   const f = FIELD[k];
-  if(k==='cuenta') return cuentaLabel(v);
+  if(k==='empresa') return empresaLabel(v);
+  if(k==='condicion') return v ? 'Condición '+v : '—';
   if(f && f.type==='date') return fmtFecha(v) || '—';
   if(k==='kgContratados' || k==='kgEntregados') return fmtKg(v) || '—';
-  if(f && f.type==='num') return fmtNum(v) || '—';
+  if(f && (f.type==='num' || f.type==='mixed')) return fmtPrecio(v) || '—';
   return (v===''||v==null) ? '—' : String(v);
 }
 const descCambio = ch => `${FIELD[ch.k]?.label || ch.k}: ${valorTxt(ch.k,ch.de)} → ${valorTxt(ch.k,ch.a)}`;
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),2800); }
+function descargar(nombre, blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nombre; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
 
 /* =========================================================================
    Estado y persistencia (se guarda en este navegador)
    ========================================================================= */
-const LS_KEY = 'gestionContratosGranos_v1';
+const LS_KEY = 'gestionContratosGranos_v2';
 function estadoInicial(){ return {contracts:{}, log:[], settings:{tolerancia:0, mapping:{}, dupMode:'ultima'}, lastBackup:null}; }
 function cargarEstado(){
   try{
@@ -271,7 +310,7 @@ const activos = () => lista().filter(c => c.estado!=='Finalizado');
 /* =========================================================================
    Navegación y render
    ========================================================================= */
-const ui = {tab:'resumen', fTipo:'ALL', fEstado:'Activo', fGrano:'', fNegocio:'', q:'', sort:{k:'nro',dir:1}};
+const ui = {tab:'resumen', fTipo:'ALL', fEstado:'Activo', fGrano:'', fEmpresa:'', fCosecha:'', q:'', sort:{k:'nro',dir:1}};
 function render(){
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab===ui.tab));
   const main = $('#main');
@@ -280,7 +319,7 @@ function render(){
   else if(ui.tab==='historial') main.innerHTML = vistaHistorial();
   else main.innerHTML = vistaConfig();
 }
-function irAContratos(filtros){ Object.assign(ui, {fTipo:'ALL', fEstado:'Activo', fGrano:'', fNegocio:'', q:''}, filtros||{}); ui.tab='contratos'; render(); }
+function irAContratos(filtros){ Object.assign(ui, {fTipo:'ALL', fEstado:'Activo', fGrano:'', fEmpresa:'', fCosecha:'', q:''}, filtros||{}); ui.tab='contratos'; render(); }
 
 /* ---------- Resumen ---------- */
 function totales(arr){
@@ -291,11 +330,10 @@ function totales(arr){
 function vistaResumen(){
   if(!lista().length) return `<div class="vacio">
       <p style="font-size:16px;color:var(--ink)">Todavía no hay contratos cargados.</p>
-      <p>Usá <b>📥 Cargar Excel del sistema</b> para importar tu planilla actual o un Excel exportado del sistema.<br>
-      Los contratos se clasifican solos según su número.</p>
+      <p>Usá <b>📥 Cargar Excel</b> para importar tu planilla de gestión actual o un Excel exportado del sistema.<br>
+      Los contratos se clasifican solos por condición, empresa y numeración.</p>
       <button class="btn pri" data-act="cargar-xlsx">📥 Cargar Excel</button></div>`;
   const act = activos();
-  const hoy = hoyISO(), en15 = sumarDias(hoy,15);
   let html = '<div class="grid cards">';
   for(const t of ORDEN_TIPOS){
     const arr = act.filter(c=>tipoDe(c)===t);
@@ -303,7 +341,7 @@ function vistaResumen(){
     const T = totales(arr), p = T.kc>0 ? T.ke/T.kc : 0;
     let extra = '';
     if(t==='C2'){
-      const sub = k => totales(arr.filter(c=>(c.cuenta||'')===k));
+      const sub = k => totales(arr.filter(c=>empresaDe(c)===k));
       const r=sub('Rivara'), l=sub('LTV'), s=sub('');
       extra = `<div class="kv" style="margin-top:8px;font-size:12px">
         <span class="k">· Rivara SA (${r.n})</span><span class="v">${fmtKg(r.kp)} kg pend.</span>
@@ -312,12 +350,12 @@ function vistaResumen(){
     }
     html += `<div class="card">
       <h3><span class="dot" style="background:var(--${t.toLowerCase()})"></span>${TIPOS[t].label}</h3>
-      <div class="meta">${TIPOS[t].cond} · N° ${TIPOS[t].rango}</div>
+      <div class="meta">${TIPOS[t].cond} · ${TIPOS[t].rango}</div>
       <div class="kv">
         <span class="k">Contratos activos</span><span class="v"><a href="#" data-act="ver-tipo" data-tipo="${t}">${T.n}</a></span>
-        <span class="k">Kg contratados</span><span class="v">${fmtKg(T.kc)}</span>
-        <span class="k">Kg entregados</span><span class="v">${fmtKg(T.ke)}</span>
-        <span class="k"><b>Kg pendientes</b></span><span class="v"><b>${fmtKg(T.kp)}</b></span>
+        <span class="k">KG contratados</span><span class="v">${fmtKg(T.kc)}</span>
+        <span class="k">Entregado</span><span class="v">${fmtKg(T.ke)}</span>
+        <span class="k"><b>Resto a entregar</b></span><span class="v"><b>${fmtKg(T.kp)}</b></span>
       </div>
       <div class="bar" title="${fmtPct(p)} entregado"><span style="width:${Math.min(100,p*100)}%;background:var(--${t.toLowerCase()})"></span></div>
       <div class="hint" style="margin-top:4px">${fmtPct(p)} entregado</div>${extra}</div>`;
@@ -327,74 +365,74 @@ function vistaResumen(){
   // Alertas
   const links = arr => arr.slice(0,40).map(c=>`<a data-act="editar" data-key="${esc(c.key)}">${esc(c.nroTxt)}</a>`).join('') + (arr.length>40?` … y ${arr.length-40} más`:'');
   const rev = act.filter(c=>tipoDe(c)==='REV');
-  const sinCta = act.filter(c=>tipoDe(c)==='C2' && !c.cuenta);
-  const venc = act.filter(c=>c.entregaHasta && c.entregaHasta<hoy && pend(c)>0);
-  const prox = act.filter(c=>c.entregaHasta && c.entregaHasta>=hoy && c.entregaHasta<=en15 && pend(c)>0);
+  const sinEmp = act.filter(c=>tipoDe(c)==='C2' && !c.empresa);
+  const incons = act.filter(inconsistente);
+  const completos = act.filter(c=>c.kgContratados>0 && (c.kgEntregados||0) >= c.kgContratados);
+  const sinEnt = act.filter(c=>!(c.kgEntregados>0));
   let al = '';
-  if(rev.length) al += `<div class="alerta bad"><b>${rev.length} contrato(s) con numeración fuera de los rangos</b> (no se pudo saber de qué tipo son): ${links(rev)}</div>`;
-  if(sinCta.length) al += `<div class="alerta"><b>${sinCta.length} contrato(s) de Condición 2 sin asignar a Rivara o La Tranquera Verde:</b> ${links(sinCta)}</div>`;
-  if(venc.length) al += `<div class="alerta bad"><b>${venc.length} contrato(s) con plazo de entrega vencido y saldo pendiente:</b> ${links(venc)}</div>`;
-  if(prox.length) al += `<div class="alerta"><b>${prox.length} contrato(s) vencen en los próximos 15 días con saldo pendiente:</b> ${links(prox)}</div>`;
+  if(rev.length) al += `<div class="alerta bad"><b>${rev.length} contrato(s) sin condición/empresa que permitan clasificarlos:</b> ${links(rev)}</div>`;
+  if(sinEmp.length) al += `<div class="alerta"><b>${sinEmp.length} contrato(s) de Condición 2 sin empresa (Rivara o Tranquera Verde):</b> ${links(sinEmp)}</div>`;
+  if(incons.length) al += `<div class="alerta"><b>${incons.length} contrato(s) cuya numeración no coincide con su condición/empresa</b> (verificar que estén bien cargados): ${links(incons)}</div>`;
+  if(completos.length) al += `<div class="alerta"><b>${completos.length} contrato(s) activos con todo entregado</b> — ¿marcarlos como cumplidos?: ${links(completos)}</div>`;
+  if(sinEnt.length) al += `<div class="alerta" style="border-left-color:var(--line)"><b>${sinEnt.length} contrato(s) activos todavía sin entregas:</b> ${links(sinEnt)}</div>`;
   if(al) html += `<h2>Para revisar</h2>${al}`;
 
-  // Por negocio
-  const neg = k => act.filter(c=>negocioDe(c)===k);
-  const filaNeg = (k,lbl) => { const a=neg(k); const c1=totales(a.filter(c=>tipoDe(c)!=='C2')), c2=totales(a.filter(c=>tipoDe(c)==='C2')), t=totales(a);
+  // Por empresa
+  const filaEmp = (k,lbl) => { const a=act.filter(c=>empresaDe(c)===k); const c1=totales(a.filter(c=>condicionDe(c)===1)), c2=totales(a.filter(c=>condicionDe(c)===2)), t=totales(a);
     return t.n ? `<tr><td>${lbl}</td><td class="n">${fmtKg(c1.kp)}</td><td class="n">${fmtKg(c2.kp)}</td><td class="n"><b>${fmtKg(t.kp)}</b></td></tr>` : ''; };
-  html += `<div class="twocol"><div><h2>Kg pendientes por negocio</h2><div class="tablewrap"><table>
-    <thead><tr><th>Negocio</th><th class="n">Condición 1</th><th class="n">Condición 2</th><th class="n">Total</th></tr></thead>
-    <tbody>${filaNeg('Rivara','Rivara SA')}${filaNeg('LTV','La Tranquera Verde')}${filaNeg('','Sin asignar')}</tbody></table></div></div>`;
+  html += `<div class="twocol"><div><h2>Resto a entregar por empresa (kg)</h2><div class="tablewrap"><table>
+    <thead><tr><th>Empresa</th><th class="n">Condición 1</th><th class="n">Condición 2</th><th class="n">Total</th></tr></thead>
+    <tbody>${filaEmp('Rivara','Rivara SA')}${filaEmp('LTV','La Tranquera Verde')}${filaEmp('','Sin asignar')}</tbody></table></div></div>`;
 
-  // Por grano
-  const granos = [...new Set(act.map(c=>c.grano||'(sin grano)'))].sort();
+  // Por especie
+  const granos = [...new Set(act.map(c=>c.grano||'(sin especie)'))].sort();
   const tiposVis = ORDEN_TIPOS.filter(t=>act.some(c=>tipoDe(c)===t));
   const tot = {}; tiposVis.forEach(t=>tot[t]=0); let totG=0;
   const filas = granos.map(g=>{
-    const a = act.filter(c=>(c.grano||'(sin grano)')===g); let s=0;
+    const a = act.filter(c=>(c.grano||'(sin especie)')===g); let s=0;
     const tds = tiposVis.map(t=>{ const v=totales(a.filter(c=>tipoDe(c)===t)).kp; tot[t]+=v; s+=v; return `<td class="n">${v?fmtKg(v):''}</td>`; }).join('');
     totG+=s; return `<tr><td>${esc(g)}</td>${tds}<td class="n"><b>${fmtKg(s)}</b></td></tr>`;
   }).join('');
-  html += `<div><h2>Kg pendientes por grano</h2><div class="tablewrap"><table>
-    <thead><tr><th>Grano</th>${tiposVis.map(t=>`<th class="n">${TIPOS[t].short}</th>`).join('')}<th class="n">Total</th></tr></thead>
+  html += `<div><h2>Resto a entregar por especie (kg)</h2><div class="tablewrap"><table>
+    <thead><tr><th>Especie</th>${tiposVis.map(t=>`<th class="n">${TIPOS[t].short}</th>`).join('')}<th class="n">Total</th></tr></thead>
     <tbody>${filas}</tbody>
     <tfoot><tr><td>Total</td>${tiposVis.map(t=>`<td class="n">${fmtKg(tot[t])}</td>`).join('')}<td class="n">${fmtKg(totG)}</td></tr></tfoot></table></div></div></div>`;
 
   const fin = lista().length - act.length;
-  html += `<p class="hint" style="margin-top:18px">${act.length} contratos activos · ${fin} finalizados · ${state.log[0]?'Última importación: '+fmtFechaHora(state.log[0].ts)+' ('+esc(state.log[0].archivo)+')':''}</p>`;
+  html += `<p class="hint" style="margin-top:18px">${act.length} contratos activos · ${fin} cumplidos/finalizados · ${state.log[0]?'Último movimiento: '+fmtFechaHora(state.log[0].ts)+' ('+esc(state.log[0].archivo)+')':''}</p>`;
   return html;
 }
 
 /* ---------- Contratos ---------- */
 const COLS = [
-  {k:'nro', l:'N°', n:true, v:c=>c.nro, h:c=>`<b>${esc(c.nroTxt)}</b>`},
-  {k:'tipo', l:'Tipo', v:c=>ORDEN_TIPOS.indexOf(tipoDe(c)), h:c=>`<span class="badge b-${tipoDe(c)}">${TIPOS[tipoDe(c)].short}</span>`},
-  {k:'negocio', l:'Negocio', v:c=>cuentaLabel(negocioDe(c)), h:c=>{ const n=negocioDe(c); return n?esc(cuentaLabel(n)):'<span style="color:var(--bad)">Sin asignar</span>'; }},
+  {k:'nro', l:'Cto. int.', n:true, v:c=>c.nro, h:c=>`<b>${esc(c.nroTxt)}</b>`},
+  {k:'tipo', l:'Tipo', v:c=>ORDEN_TIPOS.indexOf(tipoDe(c)), h:c=>`<span class="badge b-${tipoDe(c)}">${TIPOS[tipoDe(c)].short}</span>${inconsistente(c)?' <span title="La numeración no coincide con la condición/empresa">⚠️</span>':''}`},
+  {k:'empresa', l:'Empresa', v:c=>empresaLabel(empresaDe(c)), h:c=>{ const n=empresaDe(c); return n?esc(empresaLabel(n)):'<span style="color:var(--bad)">Sin asignar</span>'; }},
   {k:'fecha', l:'Fecha', v:c=>c.fecha||'', h:c=>fmtFecha(c.fecha)},
-  {k:'vendedor', l:'Vendedor / Productor'},
-  {k:'comprador', l:'Comprador'},
-  {k:'grano', l:'Grano'},
-  {k:'cosecha', l:'Cosecha'},
-  {k:'kgContratados', l:'Kg contratados', n:true, h:c=>fmtKg(c.kgContratados)},
-  {k:'kgEntregados', l:'Kg entregados', n:true, h:c=>fmtKg(c.kgEntregados)},
-  {k:'pend', l:'Kg pendientes', n:true, v:pend, h:c=>`<b>${fmtKg(pend(c))}</b>`},
+  {k:'grano', l:'Especie'},
+  {k:'corredor', l:'Corredor'},
+  {k:'ctoExterno', l:'CTO'},
+  {k:'destino', l:'Destino'},
+  {k:'locDestino', l:'Loc. destino'},
+  {k:'kgContratados', l:'KG', n:true, h:c=>fmtKg(c.kgContratados)},
+  {k:'kgEntregados', l:'Entregado', n:true, h:c=>fmtKg(c.kgEntregados)},
+  {k:'resto', l:'Resto', n:true, v:resto, h:c=>{ const r=resto(c); return r<0?`<span class="muted" title="Entregado de más">${fmtKg(r)}</span>`:`<b>${fmtKg(r)}</b>`; }},
   {k:'pct', l:'%', n:true, v:c=>isNaN(pct(c))?-1:pct(c), h:c=>fmtPct(pct(c))},
-  {k:'entregaHasta', l:'Entrega hasta', v:c=>c.entregaHasta||'', h:c=>{
-      if(!c.entregaHasta) return ''; const hoy=hoyISO();
-      if(c.estado!=='Finalizado' && pend(c)>0){
-        if(c.entregaHasta<hoy) return `<span class="pill venc">${fmtFecha(c.entregaHasta)}</span>`;
-        if(c.entregaHasta<=sumarDias(hoy,15)) return `<span class="pill prox">${fmtFecha(c.entregaHasta)}</span>`;
-      }
-      return fmtFecha(c.entregaHasta); }},
-  {k:'estado', l:'Estado', h:c=>c.estado==='Finalizado'?`<span class="pill fin" title="${esc(c.motivoFin||'')}">Finalizado</span>`:'<span class="pill act">Activo</span>'},
+  {k:'entrega', l:'Entrega'},
+  {k:'cosecha', l:'Cosecha'},
+  {k:'precio', l:'Precio', n:true, v:c=>typeof c.precio==='number'?c.precio:-1, h:c=>esc(fmtPrecio(c.precio))},
+  {k:'estado', l:'Estado', h:c=>c.estado==='Finalizado'?`<span class="pill fin" title="${esc(c.motivoFin||'')}">Cumplido</span>`:'<span class="pill act">Activo</span>'},
 ];
+const TOTAL_COLSPAN = COLS.findIndex(c=>c.k==='kgContratados');
 function contratosFiltrados(){
   const q = norm(ui.q);
   let arr = lista().filter(c=>{
     if(ui.fEstado && (ui.fEstado==='Finalizado') !== (c.estado==='Finalizado')) return false;
     if(ui.fTipo!=='ALL' && tipoDe(c)!==ui.fTipo) return false;
     if(ui.fGrano && (c.grano||'')!==ui.fGrano) return false;
-    if(ui.fNegocio && negocioDe(c)!==(ui.fNegocio==='-'?'':ui.fNegocio)) return false;
-    if(q && !norm([c.nroTxt,c.vendedor,c.comprador,c.corredor,c.grano,c.cosecha,c.destino,c.observaciones].join(' ')).includes(q)) return false;
+    if(ui.fCosecha && (c.cosecha||'')!==ui.fCosecha) return false;
+    if(ui.fEmpresa && empresaDe(c)!==(ui.fEmpresa==='-'?'':ui.fEmpresa)) return false;
+    if(q && !norm([c.nroTxt,c.corredor,c.ctoExterno,c.destino,c.locDestino,c.grano,c.cosecha,c.entrega,c.observaciones].join(' ')).includes(q)) return false;
     return true;
   });
   const col = COLS.find(x=>x.k===ui.sort.k) || COLS[0];
@@ -407,34 +445,37 @@ function contratosFiltrados(){
 function vistaContratos(){
   const todos = lista();
   const cuenta = t => todos.filter(c=>(ui.fEstado===''||(ui.fEstado==='Finalizado')===(c.estado==='Finalizado')) && (t==='ALL'||tipoDe(c)===t)).length;
-  const chips = ['ALL',...ORDEN_TIPOS].map(t=>`<button class="chip ${ui.fTipo===t?'on':''}" data-act="f-tipo" data-tipo="${t}">${t==='ALL'?'Todos':TIPOS[t].short} (${cuenta(t)})</button>`).join('');
+  const chips = ['ALL',...ORDEN_TIPOS].filter(t=>t!=='REV'||cuenta('REV')).map(t=>`<button class="chip ${ui.fTipo===t?'on':''}" data-act="f-tipo" data-tipo="${t}">${t==='ALL'?'Todos':TIPOS[t].short} (${cuenta(t)})</button>`).join('');
   const granos = [...new Set(todos.map(c=>c.grano).filter(Boolean))].sort();
+  const cosechas = [...new Set(todos.map(c=>c.cosecha).filter(Boolean))].sort();
   const arr = contratosFiltrados();
-  const T = totales(arr);
-  const filas = arr.map(c=>`<tr class="clic" data-act="editar" data-key="${esc(c.key)}">${COLS.map(col=>`<td class="${col.n?'n':''}">${col.h?col.h(c):esc(c[col.k]??'')}</td>`).join('')}</tr>`).join('');
+  const T = totales(arr), R = arr.reduce((s,c)=>s+resto(c),0);
+  const MAX = 1500, vis = arr.slice(0,MAX);
+  const filas = vis.map(c=>`<tr class="clic" data-act="editar" data-key="${esc(c.key)}">${COLS.map(col=>`<td class="${col.n?'n':''}">${col.h?col.h(c):esc(c[col.k]??'')}</td>`).join('')}</tr>`).join('');
   const arrow = k => ui.sort.k===k ? (ui.sort.dir>0?' ▲':' ▼') : '';
   return `<div class="filtros">${chips}</div>
   <div class="filtros">
-    <select data-ui="fEstado"><option value="Activo" ${ui.fEstado==='Activo'?'selected':''}>Activos</option><option value="Finalizado" ${ui.fEstado==='Finalizado'?'selected':''}>Finalizados</option><option value="" ${ui.fEstado===''?'selected':''}>Activos y finalizados</option></select>
-    <select data-ui="fNegocio"><option value="">Todos los negocios</option>${['Rivara','LTV','-'].map(k=>`<option value="${k}" ${ui.fNegocio===k?'selected':''}>${cuentaLabel(k==='-'?'':k)}</option>`).join('')}</select>
-    <select data-ui="fGrano"><option value="">Todos los granos</option>${granos.map(g=>`<option ${ui.fGrano===g?'selected':''}>${esc(g)}</option>`).join('')}</select>
-    <input type="search" data-ui="q" placeholder="Buscar n°, productor, comprador…" value="${esc(ui.q)}" style="min-width:260px">
+    <select data-ui="fEstado"><option value="Activo" ${ui.fEstado==='Activo'?'selected':''}>Activos</option><option value="Finalizado" ${ui.fEstado==='Finalizado'?'selected':''}>Cumplidos</option><option value="" ${ui.fEstado===''?'selected':''}>Activos y cumplidos</option></select>
+    <select data-ui="fEmpresa"><option value="">Todas las empresas</option>${['Rivara','LTV','-'].map(k=>`<option value="${k}" ${ui.fEmpresa===k?'selected':''}>${empresaLabel(k==='-'?'':k)}</option>`).join('')}</select>
+    <select data-ui="fGrano"><option value="">Todas las especies</option>${granos.map(g=>`<option ${ui.fGrano===g?'selected':''}>${esc(g)}</option>`).join('')}</select>
+    <select data-ui="fCosecha"><option value="">Todas las cosechas</option>${cosechas.map(g=>`<option ${ui.fCosecha===g?'selected':''}>${esc(g)}</option>`).join('')}</select>
+    <input type="search" data-ui="q" placeholder="Buscar n°, corredor, CTO, destino…" value="${esc(ui.q)}" style="min-width:250px">
     <span class="muted">${arr.length} contrato(s)</span>
   </div>
   ${arr.length?`<div class="tablewrap"><table>
     <thead><tr>${COLS.map(c=>`<th class="sort ${c.n?'n':''}" data-act="sort" data-k="${c.k}">${c.l}${arrow(c.k)}</th>`).join('')}</tr></thead>
     <tbody>${filas}</tbody>
-    <tfoot><tr><td colspan="8">Total (${T.n})</td><td class="n">${fmtKg(T.kc)}</td><td class="n">${fmtKg(T.ke)}</td><td class="n">${fmtKg(T.kp)}</td><td class="n">${T.kc?fmtPct(T.ke/T.kc):''}</td><td colspan="2"></td></tr></tfoot>
-  </table></div>`:'<div class="vacio">No hay contratos con estos filtros.</div>'}
-  <p class="hint">Hacé clic en un contrato para verlo, editarlo o finalizarlo.</p>`;
+    <tfoot><tr><td colspan="${TOTAL_COLSPAN}">Total (${T.n})</td><td class="n">${fmtKg(T.kc)}</td><td class="n">${fmtKg(T.ke)}</td><td class="n">${fmtKg(R)}</td><td class="n">${T.kc?fmtPct(T.ke/T.kc):''}</td><td colspan="${COLS.length-TOTAL_COLSPAN-4}"></td></tr></tfoot>
+  </table></div>${arr.length>MAX?`<p class="hint">Se muestran los primeros ${MAX}. Usá los filtros para acotar.</p>`:''}`:'<div class="vacio">No hay contratos con estos filtros.</div>'}
+  <p class="hint">Hacé clic en un contrato para verlo, editarlo o marcarlo como cumplido. Hacé clic en un encabezado para ordenar.</p>`;
 }
 
 /* ---------- Historial ---------- */
 function vistaHistorial(){
   if(!state.log.length) return '<div class="vacio">Todavía no hay movimientos registrados.</div>';
   return state.log.map(l=>`<details class="log"><summary><b>${fmtFechaHora(l.ts)}</b> · ${esc(l.archivo)} —
-     ${l.nuevos} nuevos · ${l.cambios} actualizados · ${l.finalizados} finalizados</summary>
-     <ul>${(l.detalle||[]).map(d=>`<li>${esc(d)}</li>`).join('') || '<li class="muted">Sin detalle</li>'}</ul></details>`).join('');
+     ${l.nuevos} nuevos · ${l.cambios} actualizados · ${l.finalizados} cumplidos</summary>
+     <ul>${(l.detalle||[]).slice(0,1000).map(d=>`<li>${esc(d)}</li>`).join('') || '<li class="muted">Sin detalle</li>'}${(l.detalle||[]).length>1000?`<li class="muted">… y ${l.detalle.length-1000} más</li>`:''}</ul></details>`).join('');
 }
 
 /* ---------- Configuración ---------- */
@@ -443,15 +484,15 @@ function vistaConfig(){
   return `<div class="twocol">
   <div class="card">
     <h3>Reglas de clasificación</h3>
-    <table style="margin-top:8px"><thead><tr><th>Numeración</th><th>Tipo</th><th>Condición</th></tr></thead><tbody>
-      <tr><td>Mayor a 5000</td><td><span class="badge b-RIV">Rivara SA – Consignación</span></td><td>Condición 1</td></tr>
-      <tr><td>2001 a 5000</td><td><span class="badge b-LTV">La Tranquera Verde</span></td><td>Condición 1</td></tr>
-      <tr><td>100 a 999</td><td><span class="badge b-C2">Condición 2</span> (Rivara o Tranquera)</td><td>Condición 2</td></tr>
-      <tr><td>Otros</td><td><span class="badge b-REV">A revisar</span></td><td>—</td></tr>
+    <p class="hint">Mandan las columnas <b>CONDICIÓN</b> y <b>EMPRESA</b> del archivo. Si no vienen, se deduce por la numeración del contrato interno:</p>
+    <table style="margin-top:8px"><thead><tr><th>Condición / Empresa</th><th>Numeración</th><th>Tipo</th></tr></thead><tbody>
+      <tr><td>1 · Rivara</td><td>Mayor a 5000</td><td><span class="badge b-RIV">Rivara SA – Consignación</span></td></tr>
+      <tr><td>1 · La Tranquera Verde</td><td>1000 a 5000</td><td><span class="badge b-LTV">La Tranquera Verde</span></td></tr>
+      <tr><td>2 · Rivara o Tranquera</td><td>2 o 3 dígitos</td><td><span class="badge b-C2">Condición 2</span></td></tr>
     </tbody></table>
-    <p class="hint">En Condición 2, el negocio se asigna solo si la columna de cuenta o la de vendedor dice “Rivara” o “Tranquera”. Si no, lo asignás a mano en el contrato.</p>
-    <h3 style="margin-top:18px">Finalización automática</h3>
-    <p class="hint">Al importar, se propone finalizar un contrato cuando los kg entregados llegan a los contratados (menos la tolerancia) o cuando el estado del sistema dice cumplido, finalizado, cerrado, liquidado o anulado.</p>
+    <p class="hint">Si la numeración no coincide con la condición/empresa cargada, el contrato se marca con ⚠️ para revisarlo.</p>
+    <h3 style="margin-top:18px">Cumplimiento automático</h3>
+    <p class="hint">Al importar, se propone marcar un contrato como cumplido cuando la columna CUMPLIDO dice “SI” (o el estado dice cumplido, finalizado, anulado…) o cuando lo entregado llega a los KG contratados, menos la tolerancia.</p>
     <label>Tolerancia: <input type="number" min="0" max="20" step="0.5" value="${state.settings.tolerancia}" data-act="tolerancia" style="width:80px"> %</label>
   </div>
   <div class="card">
@@ -507,8 +548,13 @@ function abrirArchivo(file){
     try{
       const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array', cellDates:false});
       imp = {fileName:file.name, wb, dupMode:state.settings.dupMode||'ultima'};
+      // elegir la hoja que mejor se parece a una planilla de contratos
       let best = wb.SheetNames[0], bs = -1;
-      for(const n of wb.SheetNames){ const rows=filasDeHoja(wb,n); const s=puntajeFila(rows[detectarFilaEncabezado(rows)]); if(s>bs){bs=s;best=n;} }
+      for(const n of wb.SheetNames){
+        const rows = filasDeHoja(wb,n), hr = detectarFilaEncabezado(rows);
+        const s = puntajeFila(rows[hr]) + (/contrat/i.test(n)?3:0);
+        if(s>bs){bs=s;best=n;}
+      }
       elegirHoja(best);
       pasoMapeo();
       $('#dlg-import').showModal();
@@ -528,10 +574,9 @@ function leerRegistros(){
     const rec = {_fila:r+1, key:claveNro(raw), nro:num, nroTxt:String(typeof raw==='number'?Math.round(raw):raw).trim()};
     for(const f of FIELDS){
       if(f.k==='nro' || m[f.k]==null) continue;
-      const v = row[m[f.k]];
-      if(f.type==='num'){ let n=parseNum(v); if(n!=null && (f.k==='kgContratados'||f.k==='kgEntregados')) n*=factor; rec[f.k]=n; }
-      else if(f.type==='date') rec[f.k] = parseDate(v);
-      else rec[f.k] = String(v??'').trim();
+      let v = leerValor(f, row[m[f.k]]);
+      if(v!=null && (f.k==='kgContratados'||f.k==='kgEntregados')) v *= factor;
+      rec[f.k] = v;
     }
     out.push(rec);
   }
@@ -541,31 +586,26 @@ function leerRegistros(){
     if(!prev){ byKey.set(rec.key, rec); continue; }
     dups.add(rec.nroTxt);
     if(imp.dupMode==='sumar'){
-      for(const k of ['kgEntregados']) if(m[k]!=null) prev[k] = (prev[k]||0) + (rec[k]||0);
+      if(m.kgEntregados!=null) prev.kgEntregados = (prev.kgEntregados||0) + (rec.kgEntregados||0);
     } else {
       for(const k in rec) if(rec[k]!=='' && rec[k]!=null) prev[k] = rec[k];
     }
   }
   return {recs:[...byKey.values()], errores, dups:[...dups]};
 }
-function iguales(a,b,type){
-  if(type==='num') return Math.abs((+a||0)-(+b||0)) < 0.5;
-  return String(a??'').trim() === String(b??'').trim();
-}
 function motivoFinalizacion(c){
   const tol = (+state.settings.tolerancia||0)/100;
   const est = norm(c.estadoSistema);
-  if(est && RE_FINALIZADO.test(est)) return `Estado en sistema: ${c.estadoSistema}`;
+  if(est && RE_FINALIZADO.test(est)) return est==='si' ? 'Marcado CUMPLIDO' : `Estado: ${c.estadoSistema}`;
   if((c.kgContratados||0)>0 && (c.kgEntregados||0) >= c.kgContratados*(1-tol) - 0.5) return 'Entrega completa';
   return '';
 }
 function contratoDesdeRegistro(rec){
   const c = {key:rec.key, nro:rec.nro, nroTxt:rec.nroTxt};
-  for(const f of FIELDS) if(f.k!=='nro' && f.k!=='cuenta') c[f.k] = rec[f.k] ?? (f.type==='num' ? null : '');
+  for(const f of FIELDS) if(f.k!=='nro') c[f.k] = rec[f.k] ?? (f.type==='num'||f.type==='cond' ? null : '');
   c.kgContratados = rec.kgContratados ?? 0;
   c.kgEntregados = rec.kgEntregados ?? 0;
-  c.cuenta = detectarCuenta(rec.cuenta) || detectarCuenta(rec.vendedor);
-  c.cuentaManual = false; c.estado = 'Activo'; c.fechaFin = ''; c.motivoFin = '';
+  c.empresaManual = false; c.estado = 'Activo'; c.fechaFin = ''; c.motivoFin = '';
   c.alta = ahora(); c.actualizado = c.alta; c.historial = [];
   return c;
 }
@@ -579,14 +619,11 @@ function analizar(){
     if(!ex){ const c=contratoDesdeRegistro(rec); A.nuevos.push({key:rec.key, c, fin:motivoFinalizacion(c), sel:true}); continue; }
     const cambios = [];
     for(const f of FIELDS){
-      if(f.k==='nro' || f.k==='cuenta' || imp.map[f.k]==null) continue;
+      if(f.k==='nro' || imp.map[f.k]==null) continue;
+      if(f.k==='empresa' && ex.empresaManual) continue;
       const nv = rec[f.k];
       if(nv==null || nv==='') continue;           // un dato vacío en el archivo no borra lo que ya tenemos
       if(!iguales(ex[f.k], nv, f.type)) cambios.push({k:f.k, de:ex[f.k], a:nv});
-    }
-    if(['C2','REV'].includes(tipoDe(ex)) && !ex.cuentaManual){
-      const cta = detectarCuenta(rec.cuenta) || detectarCuenta(rec.vendedor);
-      if(cta && cta!==ex.cuenta) cambios.push({k:'cuenta', de:ex.cuenta, a:cta});
     }
     if(cambios.length) A.cambios.push({key:rec.key, cambios, sel:true}); else A.sinCambios++;
     if(ex.estado!=='Finalizado'){
@@ -600,7 +637,7 @@ function analizar(){
 }
 function finalizarContrato(c, motivo, ts){
   c.estado='Finalizado'; c.fechaFin=hoyISO(); c.motivoFin=motivo; c.actualizado=ts;
-  (c.historial ||= []).push({ts, txt:`Finalizado: ${motivo}`});
+  (c.historial ||= []).push({ts, txt:`Cumplido: ${motivo}`});
 }
 function aplicarImportacion(){
   const A = imp.analysis, ts = ahora(), det = [];
@@ -609,7 +646,7 @@ function aplicarImportacion(){
     const c = it.c; c.historial = [{ts, txt:`Alta desde ${imp.fileName}`}];
     if(it.fin){ finalizarContrato(c, it.fin, ts); nF++; }
     state.contracts[it.key] = c; nN++;
-    det.push(`Alta contrato ${c.nroTxt} (${TIPOS[tipoDe(c)].short})${it.fin?' — finalizado: '+it.fin:''}`);
+    det.push(`Alta contrato ${c.nroTxt} (${TIPOS[tipoDe(c)].short})${it.fin?' — cumplido: '+it.fin:''}`);
   }
   for(const it of A.cambios) if(it.sel){
     const c = state.contracts[it.key]; const txt = it.cambios.map(descCambio).join('; ');
@@ -621,7 +658,7 @@ function aplicarImportacion(){
     const c = state.contracts[it.key];
     if(!c || c.estado==='Finalizado') continue;
     finalizarContrato(c, it.motivo, ts); nF++;
-    det.push(`Contrato ${c.nroTxt} finalizado: ${it.motivo}`);
+    det.push(`Contrato ${c.nroTxt} cumplido: ${it.motivo}`);
   }
   // recordar el mapeo de columnas para la próxima vez
   const hs = encabezados(), mp = {};
@@ -630,7 +667,7 @@ function aplicarImportacion(){
   state.log.unshift({ts, archivo:imp.fileName, nuevos:nN, cambios:nC, finalizados:nF, detalle:det});
   guardar();
   $('#dlg-import').close(); imp = null;
-  toast(`Listo: ${nN} nuevos, ${nC} actualizados, ${nF} finalizados`);
+  toast(`Listo: ${nN} nuevos, ${nC} actualizados, ${nF} cumplidos`);
   render();
 }
 
@@ -639,7 +676,7 @@ function pasoMapeo(){
   const hs = encabezados(), m = imp.map;
   const opts = sel => `<option value="">— no usar —</option>` + hs.map((h,j)=>`<option value="${j}" ${sel===j?'selected':''}>${XLSX.utils.encode_col(j)}: ${esc(h)}</option>`).join('');
   const muestra = (()=>{ try{ return leerRegistros().recs.slice(0,5); }catch(e){ return []; } })();
-  const camposMuestra = FIELDS.filter(f=>m[f.k]!=null).slice(0,9);
+  const camposMuestra = FIELDS.filter(f=>f.k!=='nro' && m[f.k]!=null).slice(0,10);
   $('#dlg-import').innerHTML = `
   <div class="dlg-h"><h3>Importar: ${esc(imp.fileName)}</h3><span class="muted">Paso 1 de 2 · Columnas</span></div>
   <div class="dlg-b">
@@ -648,14 +685,14 @@ function pasoMapeo(){
       <label>Fila de encabezados: <input type="number" min="1" value="${imp.headerRow+1}" data-imp="fila" style="width:70px"></label>
       <label><input type="checkbox" data-imp="tons" ${imp.tons?'checked':''}> Las cantidades están en toneladas (convertir a kg)</label>
       <label>Si un contrato aparece en varias filas:
-        <select data-imp="dup"><option value="ultima" ${imp.dupMode==='ultima'?'selected':''}>usar la última fila</option><option value="sumar" ${imp.dupMode==='sumar'?'selected':''}>sumar los kg entregados</option></select></label>
+        <select data-imp="dup"><option value="ultima" ${imp.dupMode==='ultima'?'selected':''}>usar la última fila</option><option value="sumar" ${imp.dupMode==='sumar'?'selected':''}>sumar lo entregado</option></select></label>
     </div>
-    <p class="hint">Revisá qué columna del Excel corresponde a cada dato. Se reconocen solas por el nombre del encabezado y la próxima vez se recuerda lo que elijas acá. Solo el <b>N° de contrato</b> es obligatorio.</p>
+    <p class="hint">Revisá qué columna del Excel corresponde a cada dato. Se reconocen solas por el nombre del encabezado y la próxima vez se recuerda lo que elijas acá. Solo el <b>contrato interno</b> es obligatorio.</p>
     <div class="mapgrid">${FIELDS.map(f=>`<label><span>${f.label}${f.req?' *':''}</span><select data-map="${f.k}">${opts(m[f.k])}</select></label>`).join('')}</div>
     <h2>Vista previa (primeras filas)</h2>
-    ${m.nro==null ? '<div class="alerta bad">Elegí la columna del N° de contrato.</div>' :
-      muestra.length ? `<div class="tablewrap"><table><thead><tr><th>Fila</th><th>N°</th><th>Tipo</th>${camposMuestra.filter(f=>f.k!=='nro').map(f=>`<th>${f.label}</th>`).join('')}</tr></thead>
-      <tbody>${muestra.map(r=>`<tr><td>${r._fila}</td><td>${esc(r.nroTxt)}</td><td><span class="badge b-${clasificar(r.nro)}">${TIPOS[clasificar(r.nro)].short}</span></td>${camposMuestra.filter(f=>f.k!=='nro').map(f=>`<td>${esc(valorTxt(f.k,r[f.k]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    ${m.nro==null ? '<div class="alerta bad">Elegí la columna del contrato interno.</div>' :
+      muestra.length ? `<div class="tablewrap"><table><thead><tr><th>Fila</th><th>Cto. int.</th><th>Tipo</th>${camposMuestra.map(f=>`<th>${f.label}</th>`).join('')}</tr></thead>
+      <tbody>${muestra.map(r=>{ const t=tipoDe(r); return `<tr><td>${r._fila}</td><td>${esc(r.nroTxt)}</td><td><span class="badge b-${t}">${TIPOS[t].short}</span></td>${camposMuestra.map(f=>`<td>${esc(valorTxt(f.k,r[f.k]))}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`
       : '<div class="alerta">No se encontraron filas con número de contrato debajo de la fila de encabezados.</div>'}
   </div>
   <div class="dlg-f"><button class="btn" data-act="imp-cancelar">Cancelar</button><button class="btn pri" data-act="imp-analizar" ${m.nro==null?'disabled':''}>Analizar cambios →</button></div>`;
@@ -665,37 +702,42 @@ function pasoRevision(){
   const C = k => state.contracts[k];
   const chk = (sec,i,on) => `<input type="checkbox" data-sel="${sec}:${i}" ${on?'checked':''}>`;
   const all = (sec,arr) => `<input type="checkbox" title="Marcar / desmarcar todos" data-selall="${sec}" ${arr.every(x=>x.sel)?'checked':''}>`;
-  const tb = c => `<span class="badge b-${tipoDe(c)}">${TIPOS[tipoDe(c)].short}</span>`;
+  const tb = c => `<span class="badge b-${tipoDe(c)}">${TIPOS[tipoDe(c)].short}</span>${inconsistente(c)?' <span title="La numeración no coincide con la condición/empresa">⚠️</span>':''}`;
+  const nNuevosFin = A.nuevos.filter(x=>x.fin).length;
   let h = `<div class="resumen-imp">
-    <span class="pill act">${A.nuevos.length} nuevos</span>
+    <span class="pill act">${A.nuevos.length} nuevos${nNuevosFin?` (${nNuevosFin} ya cumplidos)`:''}</span>
     <span class="pill">${A.cambios.length} con cambios</span>
-    <span class="pill">${A.finalizar.length} para finalizar</span>
+    <span class="pill">${A.finalizar.length} para marcar cumplidos</span>
     <span class="pill prox">${A.ausentes.length} activos que no figuran</span>
     <span class="pill fin">${A.sinCambios} sin cambios</span>
     ${A.errores.length?`<span class="pill venc">${A.errores.length} filas con error</span>`:''}</div>
     <p class="hint">Revisá y destildá lo que no quieras aplicar. Nada se guarda hasta que presiones <b>Aplicar cambios</b>.</p>`;
-  if(A.nuevos.length) h += `<details class="sec" open><summary>Contratos nuevos (${A.nuevos.length})</summary><div><table>
-    <thead><tr><th>${all('nuevos',A.nuevos)}</th><th>N°</th><th>Tipo</th><th>Negocio</th><th>Vendedor</th><th>Grano</th><th class="n">Kg contr.</th><th class="n">Kg entr.</th><th>Nota</th></tr></thead><tbody>
-    ${A.nuevos.map((it,i)=>{ const c=it.c, t=tipoDe(c); return `<tr><td>${chk('nuevos',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td>${negocioDe(c)?esc(cuentaLabel(negocioDe(c))):'<span style="color:var(--bad)">Sin asignar</span>'}</td><td>${esc(c.vendedor)}</td><td>${esc(c.grano)}</td><td class="n">${fmtKg(c.kgContratados)}</td><td class="n">${fmtKg(c.kgEntregados)}</td>
-      <td>${it.fin?`<span class="pill fin">Entra finalizado: ${esc(it.fin)}</span>`:''}${t==='REV'?'<span class="pill venc">Numeración fuera de rango</span>':''}</td></tr>`; }).join('')}
+  if(A.nuevos.length){
+    // primero los activos, después los que entran ya cumplidos
+    const orden = A.nuevos.map((it,i)=>[it,i]).sort((a,b)=>(!!a[0].fin)-(!!b[0].fin) || a[0].c.nro-b[0].c.nro);
+    h += `<details class="sec" open><summary>Contratos nuevos (${A.nuevos.length})</summary><div><table>
+    <thead><tr><th>${all('nuevos',A.nuevos)}</th><th>Cto. int.</th><th>Tipo</th><th>Empresa</th><th>Especie</th><th>Corredor</th><th>Destino</th><th class="n">KG</th><th class="n">Entregado</th><th>Nota</th></tr></thead><tbody>
+    ${orden.map(([it,i])=>{ const c=it.c, t=tipoDe(c); return `<tr><td>${chk('nuevos',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td>${empresaDe(c)?esc(empresaLabel(empresaDe(c))):'<span style="color:var(--bad)">Sin asignar</span>'}</td><td>${esc(c.grano)}</td><td>${esc(c.corredor)}</td><td>${esc(c.destino)}</td><td class="n">${fmtKg(c.kgContratados)}</td><td class="n">${fmtKg(c.kgEntregados)}</td>
+      <td>${it.fin?`<span class="pill fin">Entra cumplido: ${esc(it.fin)}</span>`:'<span class="pill act">Activo</span>'}${t==='REV'?' <span class="pill venc">Sin clasificar</span>':''}</td></tr>`; }).join('')}
     </tbody></table></div></details>`;
+  }
   if(A.cambios.length) h += `<details class="sec" open><summary>Contratos con cambios (${A.cambios.length})</summary><div><table>
-    <thead><tr><th>${all('cambios',A.cambios)}</th><th>N°</th><th>Tipo</th><th>Cambios</th></tr></thead><tbody>
-    ${A.cambios.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('cambios',i,it.sel)}</td><td>${esc(c.nroTxt)}${c.estado==='Finalizado'?' <span class="pill fin">Finalizado</span>':''}</td><td>${tb(c)}</td>
+    <thead><tr><th>${all('cambios',A.cambios)}</th><th>Cto. int.</th><th>Tipo</th><th>Cambios</th></tr></thead><tbody>
+    ${A.cambios.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('cambios',i,it.sel)}</td><td>${esc(c.nroTxt)}${c.estado==='Finalizado'?' <span class="pill fin">Cumplido</span>':''}</td><td>${tb(c)}</td>
       <td class="chg">${it.cambios.map(ch=>`<div><b>${esc(FIELD[ch.k]?.label||ch.k)}:</b> ${esc(valorTxt(ch.k,ch.de))} → <b>${esc(valorTxt(ch.k,ch.a))}</b></div>`).join('')}</td></tr>`; }).join('')}
     </tbody></table></div></details>`;
-  if(A.finalizar.length) h += `<details class="sec" open><summary>Para dar por finalizados (${A.finalizar.length})</summary><div><table>
-    <thead><tr><th>${all('finalizar',A.finalizar)}</th><th>N°</th><th>Tipo</th><th class="n">Kg contr.</th><th class="n">Kg entr.</th><th>Motivo</th></tr></thead><tbody>
+  if(A.finalizar.length) h += `<details class="sec" open><summary>Para marcar como cumplidos (${A.finalizar.length})</summary><div><table>
+    <thead><tr><th>${all('finalizar',A.finalizar)}</th><th>Cto. int.</th><th>Tipo</th><th class="n">KG</th><th class="n">Entregado</th><th>Motivo</th></tr></thead><tbody>
     ${A.finalizar.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('finalizar',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td class="n">${fmtKg(it.kc)}</td><td class="n">${fmtKg(it.ke)}</td><td>${esc(it.motivo)}</td></tr>`; }).join('')}
     </tbody></table></div></details>`;
   if(A.ausentes.length) h += `<details class="sec"><summary>Activos que no figuran en este archivo (${A.ausentes.length})</summary><div>
-    <p class="hint">Están activos en la planilla pero no vinieron en el archivo. Si el sistema solo exporta los contratos vigentes, probablemente estén terminados: tildá los que quieras finalizar.</p><table>
-    <thead><tr><th>${all('ausentes',A.ausentes)}</th><th>N°</th><th>Tipo</th><th>Vendedor</th><th>Grano</th><th class="n">Kg contr.</th><th class="n">Kg entr.</th><th class="n">Kg pend.</th></tr></thead><tbody>
-    ${A.ausentes.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('ausentes',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td>${esc(c.vendedor)}</td><td>${esc(c.grano)}</td><td class="n">${fmtKg(c.kgContratados)}</td><td class="n">${fmtKg(c.kgEntregados)}</td><td class="n">${fmtKg(pend(c))}</td></tr>`; }).join('')}
+    <p class="hint">Están activos en la planilla pero no vinieron en el archivo. Si el sistema solo exporta los contratos vigentes, probablemente estén terminados: tildá los que quieras marcar como cumplidos.</p><table>
+    <thead><tr><th>${all('ausentes',A.ausentes)}</th><th>Cto. int.</th><th>Tipo</th><th>Especie</th><th>Destino</th><th class="n">KG</th><th class="n">Entregado</th><th class="n">Resto</th></tr></thead><tbody>
+    ${A.ausentes.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('ausentes',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td>${esc(c.grano)}</td><td>${esc(c.destino)}</td><td class="n">${fmtKg(c.kgContratados)}</td><td class="n">${fmtKg(c.kgEntregados)}</td><td class="n">${fmtKg(resto(c))}</td></tr>`; }).join('')}
     </tbody></table></div></details>`;
   if(A.errores.length || A.dups.length) h += `<details class="sec"><summary>Advertencias (${A.errores.length + (A.dups.length?1:0)})</summary><div><ul>
     ${A.errores.map(e=>`<li>${esc(e)}</li>`).join('')}
-    ${A.dups.length?`<li>Contratos repetidos en varias filas (${imp.dupMode==='sumar'?'se sumaron los kg entregados':'se tomó la última fila'}): ${A.dups.map(esc).join(', ')}</li>`:''}</ul></div></details>`;
+    ${A.dups.length?`<li>Contratos repetidos en varias filas (${imp.dupMode==='sumar'?'se sumó lo entregado':'se tomó la última fila'}): ${A.dups.map(esc).join(', ')}</li>`:''}</ul></div></details>`;
   if(!A.nuevos.length && !A.cambios.length && !A.finalizar.length && !A.ausentes.length) h += '<div class="vacio">El archivo no trae novedades: todo coincide con lo que ya está cargado.</div>';
   $('#dlg-import').innerHTML = `
   <div class="dlg-h"><h3>Importar: ${esc(imp.fileName)}</h3><span class="muted">Paso 2 de 2 · Revisar cambios (${A.total} contratos leídos)</span></div>
@@ -707,30 +749,31 @@ function pasoRevision(){
    Alta / edición manual
    ========================================================================= */
 let editKey = null;
-const CAMPOS_FORM = ['fecha','vendedor','comprador','corredor','grano','cosecha','kgContratados','kgEntregados','precio','moneda','entregaDesde','entregaHasta','destino','estadoSistema','observaciones'];
+const CAMPOS_FORM = ['fecha','grano','corredor','ctoExterno','destino','locDestino','kgContratados','kgEntregados','entrega','cosecha','precio','observaciones'];
 function abrirEdicion(key){
   editKey = key;
-  const c = key ? state.contracts[key] : {nroTxt:'', cuenta:'', estado:'Activo', kgContratados:0, kgEntregados:0, historial:[]};
-  const campo = k => { const f=FIELD[k]; const v=c[k]??'';
+  const c = key ? state.contracts[key] : {nroTxt:'', condicion:null, empresa:'', estado:'Activo', kgContratados:0, kgEntregados:0, historial:[]};
+  const campo = k => { const f=FIELD[k]; let v=c[k]??'';
     if(k==='observaciones') return `<label class="full">${f.label}<textarea name="${k}" rows="2">${esc(v)}</textarea></label>`;
     const type = f.type==='date' ? 'date' : f.type==='num' ? 'number' : 'text';
     return `<label>${f.label}<input type="${type}" ${f.type==='num'?'step="any"':''} name="${k}" value="${esc(v)}"></label>`; };
   const t = key ? tipoDe(c) : null;
   $('#dlg-edit').innerHTML = `
   <form method="dialog" id="form-edit">
-  <div class="dlg-h"><h3>${key?`Contrato ${esc(c.nroTxt)}`:'Nuevo contrato'}</h3>${t?`<span class="badge b-${t}">${TIPOS[t].label}</span> <span class="muted">${TIPOS[t].cond}</span>`:''}
-    ${key?(c.estado==='Finalizado'?`<span class="pill fin">Finalizado ${fmtFecha(c.fechaFin)} · ${esc(c.motivoFin||'')}</span>`:'<span class="pill act">Activo</span>'):''}</div>
+  <div class="dlg-h"><h3>${key?`Contrato ${esc(c.nroTxt)}`:'Nuevo contrato'}</h3>${t?`<span class="badge b-${t}">${TIPOS[t].label}</span>${inconsistente(c)?' <span class="pill prox">⚠️ numeración no coincide con condición/empresa</span>':''}`:''}
+    ${key?(c.estado==='Finalizado'?`<span class="pill fin">Cumplido ${fmtFecha(c.fechaFin)} · ${esc(c.motivoFin||'')}</span>`:'<span class="pill act">Activo</span>'):''}</div>
   <div class="dlg-b">
     <div class="form">
-      <label>N° contrato *<input type="text" name="nroTxt" value="${esc(c.nroTxt)}" ${key?'readonly':''} required></label>
-      <label>Negocio de (Condición 2)<select name="cuenta">${['','Rivara','LTV'].map(k=>`<option value="${k}" ${(c.cuenta||'')===k?'selected':''}>${cuentaLabel(k)}</option>`).join('')}</select></label>
+      <label>Cto. interno (N°) *<input type="text" name="nroTxt" value="${esc(c.nroTxt)}" ${key?'readonly':''} required></label>
+      <label>Condición<select name="condicion">${[['','(según numeración)'],['1','Condición 1'],['2','Condición 2']].map(([v,l])=>`<option value="${v}" ${String(c.condicion||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label>Empresa<select name="empresa">${['','Rivara','LTV'].map(k=>`<option value="${k}" ${(c.empresa||'')===k?'selected':''}>${k?empresaLabel(k):'(según numeración)'}</option>`).join('')}</select></label>
       ${CAMPOS_FORM.map(campo).join('')}
     </div>
     ${key && c.historial?.length ? `<h2>Historial del contrato</h2><ul class="chg">${[...c.historial].reverse().map(h=>`<li><b>${fmtFechaHora(h.ts)}</b> — ${esc(h.txt)}</li>`).join('')}</ul>`:''}
   </div>
   <div class="dlg-f">
     ${key?`<button type="button" class="btn danger" data-act="ed-eliminar" style="margin-right:auto">Eliminar</button>
-      <button type="button" class="btn" data-act="ed-estado">${c.estado==='Finalizado'?'Reactivar':'Dar por finalizado'}</button>`:''}
+      <button type="button" class="btn" data-act="ed-estado">${c.estado==='Finalizado'?'Reactivar':'Marcar cumplido'}</button>`:''}
     <button type="button" class="btn" data-act="ed-cerrar">Cancelar</button>
     <button type="submit" class="btn pri">Guardar</button>
   </div></form>`;
@@ -738,7 +781,8 @@ function abrirEdicion(key){
 }
 function guardarEdicion(form){
   const fd = new FormData(form), ts = ahora();
-  const leer = k => { const f=FIELD[k]; const v=String(fd.get(k)??'').trim(); return f.type==='num' ? (v===''?null:parseFloat(v)) : v; };
+  const leer = k => leerValor(FIELD[k], String(fd.get(k)??'').trim());
+  const cond = numeroDe(fd.get('condicion')) || null, emp = fd.get('empresa')||'';
   let c;
   if(!editKey){
     const raw = String(fd.get('nroTxt')||'').trim();
@@ -747,18 +791,18 @@ function guardarEdicion(form){
     if(state.contracts[key]){ alert('Ya existe el contrato '+raw+'.'); return false; }
     c = contratoDesdeRegistro({key, nro:num, nroTxt:raw});
     CAMPOS_FORM.forEach(k=>c[k]=leer(k)); c.kgContratados ||= 0; c.kgEntregados ||= 0;
-    c.cuenta = fd.get('cuenta')||''; c.cuentaManual = !!c.cuenta;
+    c.condicion = cond; c.empresa = emp; c.empresaManual = !!emp;
     c.historial = [{ts, txt:'Alta manual'}];
     state.contracts[key] = c;
     state.log.unshift({ts, archivo:'Carga manual', nuevos:1, cambios:0, finalizados:0, detalle:[`Alta manual contrato ${raw}`]});
   } else {
     c = state.contracts[editKey]; const cambios = [];
-    for(const k of CAMPOS_FORM){ const v=leer(k); if(!iguales(c[k],v,FIELD[k].type) || (FIELD[k].type==='num' && (c[k]==null)!==(v==null))) cambios.push({k,de:c[k],a:v}); }
-    const cta = fd.get('cuenta')||'';
-    if(cta!==(c.cuenta||'')) cambios.push({k:'cuenta',de:c.cuenta,a:cta});
+    for(const k of CAMPOS_FORM){ const v=leer(k); if(!iguales(c[k],v,FIELD[k].type)) cambios.push({k,de:c[k],a:v}); }
+    if((c.condicion||null)!==cond) cambios.push({k:'condicion',de:c.condicion,a:cond});
+    if((c.empresa||'')!==emp) cambios.push({k:'empresa',de:c.empresa,a:emp});
     if(!cambios.length) return true;
     cambios.forEach(ch=>c[ch.k]=ch.a);
-    if(cambios.some(ch=>ch.k==='cuenta')) c.cuentaManual = true;
+    if(cambios.some(ch=>ch.k==='empresa')) c.empresaManual = true;
     c.actualizado = ts; const txt = 'Edición manual — ' + cambios.map(descCambio).join('; ');
     (c.historial ||= []).push({ts, txt});
     state.log.unshift({ts, archivo:'Edición manual', nuevos:0, cambios:1, finalizados:0, detalle:[`Contrato ${c.nroTxt}: ${txt}`]});
@@ -767,80 +811,82 @@ function guardarEdicion(form){
 }
 
 /* =========================================================================
-   Exportar a Excel
+   Exportar a Excel (mismo formato que la planilla de gestión)
    ========================================================================= */
 function serialExcel(iso){ if(!iso) return null; const [y,m,d]=iso.split('-').map(Number); return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000; }
+const FMT_KG = '#,##0';
 const EXP_COLS = [
-  ['N° contrato', c=>c.nro===+c.nroTxt?c.nro:c.nroTxt],
-  ['Tipo', c=>TIPOS[tipoDe(c)].label],
-  ['Negocio', c=>cuentaLabel(negocioDe(c))],
-  ['Condición', c=>TIPOS[tipoDe(c)].cond],
-  ['Fecha', c=>({d:c.fecha})],
-  ['Vendedor / Productor', c=>c.vendedor],
-  ['Comprador', c=>c.comprador],
-  ['Corredor', c=>c.corredor],
-  ['Grano', c=>c.grano],
-  ['Cosecha', c=>c.cosecha],
-  ['Kg contratados', c=>({kg:c.kgContratados})],
-  ['Kg entregados', c=>({kg:c.kgEntregados})],
-  ['Kg pendientes', c=>({kg:pend(c)})],
-  ['% cumplido', c=>({pct:pct(c)})],
-  ['Precio', c=>c.precio],
-  ['Moneda', c=>c.moneda],
-  ['Entrega desde', c=>({d:c.entregaDesde})],
-  ['Entrega hasta', c=>({d:c.entregaHasta})],
-  ['Destino', c=>c.destino],
-  ['Estado sistema', c=>c.estadoSistema],
-  ['Estado', c=>c.estado],
-  ['Fecha finalización', c=>({d:c.fechaFin})],
-  ['Motivo finalización', c=>c.motivoFin],
-  ['Observaciones', c=>c.observaciones],
+  ['FECHA', c=>({d:c.fecha}), 11],
+  ['CTO INTERNO', c=>c.nro===+c.nroTxt?c.nro:c.nroTxt, 12],
+  ['CONDICION', c=>condicionDe(c) ?? '', 11],
+  ['EMPRESA', c=>EMPRESA_EXCEL[empresaDe(c)], 20],
+  ['ESPECIE', c=>c.grano, 10],
+  ['CORREDOR', c=>c.corredor, 16],
+  ['CTO', c=>{ const s=c.ctoExterno; return /^\d+$/.test(s||'') ? +s : (s||''); }, 13],
+  ['DESTINO', c=>c.destino, 18],
+  ['LOC DESTINO', c=>c.locDestino, 18],
+  ['KG', c=>({kg:c.kgContratados}), 12],
+  ['ENTREGADO', c=>({kg:c.kgEntregados, vacio:!c.kgEntregados}), 12],
+  ['RESTO', c=>({resto:resto(c)}), 12],
+  ['CUMPLIDO', c=>c.estado==='Finalizado'?'SI':'', 10],
+  ['ENTREGA', c=>c.entrega, 12],
+  ['COSECHA', c=>{ const s=c.cosecha; return /^\d+$/.test(s||'') ? +s : (s||''); }, 9],
+  ['PRECIO', c=>c.precio ?? '', 11],
+  ['OBSERVACIONES', c=>c.observaciones, 28],
+  ['FECHA CUMPLIDO', c=>({d:c.fechaFin}), 13],
+  ['MOTIVO', c=>c.motivoFin, 24],
 ];
-function celda(v){
+function celda(v, r){
   if(v && typeof v==='object'){
     if('d' in v){ const s=serialExcel(v.d); return s==null?{t:'s',v:''}:{t:'n',v:s,z:'dd/mm/yyyy'}; }
-    if('kg' in v) return {t:'n', v:Math.round(v.kg||0), z:'#,##0'};
+    if('kg' in v) return v.vacio ? {t:'s',v:''} : {t:'n', v:Math.round(v.kg||0), z:FMT_KG};
+    if('resto' in v){ const cKg=XLSX.utils.encode_col(EXP_COLS.findIndex(c=>c[0]==='KG')), cEn=XLSX.utils.encode_col(EXP_COLS.findIndex(c=>c[0]==='ENTREGADO'));
+      return {t:'n', v:Math.round(v.resto), f:`${cKg}${r+1}-${cEn}${r+1}`, z:FMT_KG}; }
     if('pct' in v) return isFinite(v.pct)?{t:'n',v:v.pct,z:'0%'}:{t:'s',v:''};
   }
   if(typeof v==='number') return {t:'n', v};
   return {t:'s', v:v==null?'':String(v)};
 }
-function hojaContratos(arr){
-  arr = [...arr].sort((a,b)=>a.nro-b.nro);
-  const aoa = [EXP_COLS.map(c=>c[0]), ...arr.map(c=>EXP_COLS.map(([,f])=>f(c)))];
-  const ws = {};
-  aoa.forEach((row,r)=>row.forEach((v,ci)=>{ ws[XLSX.utils.encode_cell({r,c:ci})] = r===0?{t:'s',v}:celda(v); }));
+function hojaContratos(arr, titulo){
+  arr = [...arr].sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'') || a.nro-b.nro);
+  const ws = {}, H = 3; // encabezados en la fila 4, como la planilla original
+  ws['A2'] = {t:'s', v:titulo};
+  EXP_COLS.forEach(([n],c)=>{ ws[XLSX.utils.encode_cell({r:H,c})] = {t:'s',v:n}; });
+  arr.forEach((ct,i)=>{ const r=H+1+i; EXP_COLS.forEach(([,f],c)=>{ ws[XLSX.utils.encode_cell({r,c})] = celda(f(ct), r); }); });
+  const last = H+arr.length;
   if(arr.length){
-    const T = totales(arr), r = arr.length+1, idx = n => EXP_COLS.findIndex(c=>c[0]===n);
+    const T = totales(arr), r = last+1, idx = n => EXP_COLS.findIndex(c=>c[0]===n);
     ws[XLSX.utils.encode_cell({r,c:0})] = {t:'s',v:'TOTAL'};
-    ws[XLSX.utils.encode_cell({r,c:idx('Kg contratados')})] = {t:'n',v:Math.round(T.kc),z:'#,##0'};
-    ws[XLSX.utils.encode_cell({r,c:idx('Kg entregados')})] = {t:'n',v:Math.round(T.ke),z:'#,##0'};
-    ws[XLSX.utils.encode_cell({r,c:idx('Kg pendientes')})] = {t:'n',v:Math.round(T.kp),z:'#,##0'};
+    ws[XLSX.utils.encode_cell({r,c:idx('KG')})] = {t:'n',v:Math.round(T.kc),z:FMT_KG};
+    ws[XLSX.utils.encode_cell({r,c:idx('ENTREGADO')})] = {t:'n',v:Math.round(T.ke),z:FMT_KG};
+    ws[XLSX.utils.encode_cell({r,c:idx('RESTO')})] = {t:'n',v:Math.round(T.kc-T.ke),z:FMT_KG};
   }
-  ws['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:Math.max(1,arr.length+1), c:EXP_COLS.length-1}});
-  ws['!cols'] = EXP_COLS.map(([n])=>({wch:Math.max(10, n.length+2, /Vendedor|Comprador|Observ|Motivo|Tipo/.test(n)?26:0)}));
-  ws['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:Math.max(1,arr.length), c:EXP_COLS.length-1}})};
+  ws['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:last+1, c:EXP_COLS.length-1}});
+  ws['!merges'] = [{s:{r:1,c:0}, e:{r:2,c:16}}];
+  ws['!cols'] = EXP_COLS.map(c=>({wch:c[2]}));
+  ws['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:H,c:0}, e:{r:Math.max(H+1,last), c:EXP_COLS.length-1}})};
   return ws;
 }
 function exportar(){
   if(!lista().length){ toast('No hay contratos para exportar'); return; }
   const wb = XLSX.utils.book_new(), act = activos();
-  const res = [['Resumen de contratos activos', '', '', '', ''], ['Generado', fmtFecha(hoyISO()), '', '', ''], [],
-    ['Tipo','Contratos','Kg contratados','Kg entregados','Kg pendientes']];
-  ORDEN_TIPOS.forEach(t=>{ const T=totales(act.filter(c=>tipoDe(c)===t)); if(T.n) res.push([TIPOS[t].label,T.n,{kg:T.kc},{kg:T.ke},{kg:T.kp}]); });
-  const TT = totales(act); res.push(['TOTAL',TT.n,{kg:TT.kc},{kg:TT.ke},{kg:TT.kp}], [], ['Negocio','Contratos','Kg contratados','Kg entregados','Kg pendientes']);
-  ['Rivara','LTV',''].forEach(k=>{ const T=totales(act.filter(c=>negocioDe(c)===k)); if(T.n) res.push([cuentaLabel(k),T.n,{kg:T.kc},{kg:T.ke},{kg:T.kp}]); });
-  res.push([], ['Grano','Contratos','Kg contratados','Kg entregados','Kg pendientes']);
-  [...new Set(act.map(c=>c.grano||'(sin grano)'))].sort().forEach(g=>{ const T=totales(act.filter(c=>(c.grano||'(sin grano)')===g)); res.push([g,T.n,{kg:T.kc},{kg:T.ke},{kg:T.kp}]); });
-  const wsR = {}; res.forEach((row,r)=>row.forEach((v,c)=>{ wsR[XLSX.utils.encode_cell({r,c})] = celda(v); }));
-  wsR['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:res.length-1,c:4}}); wsR['!cols'] = [{wch:30},{wch:11},{wch:16},{wch:16},{wch:16}];
+  const fila = (lbl,arr) => { const T=totales(arr); return [lbl,T.n,{kg:T.kc},{kg:T.ke},{kg:T.kp}]; };
+  const res = [['Resumen de contratos activos'], ['Generado', fmtFecha(hoyISO())], [],
+    ['Tipo','Contratos','KG','Entregado','Resto a entregar']];
+  ORDEN_TIPOS.forEach(t=>{ const a=act.filter(c=>tipoDe(c)===t); if(a.length) res.push(fila(TIPOS[t].label,a)); });
+  res.push(fila('TOTAL',act), [], ['Empresa','Contratos','KG','Entregado','Resto a entregar']);
+  ['Rivara','LTV',''].forEach(k=>{ const a=act.filter(c=>empresaDe(c)===k); if(a.length) res.push(fila(empresaLabel(k),a)); });
+  res.push([], ['Especie','Contratos','KG','Entregado','Resto a entregar']);
+  [...new Set(act.map(c=>c.grano||'(sin especie)'))].sort().forEach(g=>res.push(fila(g, act.filter(c=>(c.grano||'(sin especie)')===g))));
+  const wsR = {}; res.forEach((row,r)=>row.forEach((v,c)=>{ wsR[XLSX.utils.encode_cell({r,c})] = celda(v,r); }));
+  wsR['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:res.length-1,c:4}}); wsR['!cols'] = [{wch:30},{wch:11},{wch:14},{wch:14},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, hojaContratos(lista(), 'CONTRATOS RSA/LTV'), 'Contratos');
   XLSX.utils.book_append_sheet(wb, wsR, 'Resumen');
-  XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='RIV')), 'Rivara Consignación');
-  XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='LTV')), 'Tranquera Verde');
-  XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='C2')), 'Condición 2');
-  const rev = act.filter(c=>tipoDe(c)==='REV'); if(rev.length) XLSX.utils.book_append_sheet(wb, hojaContratos(rev), 'A revisar');
-  XLSX.utils.book_append_sheet(wb, hojaContratos(lista().filter(c=>c.estado==='Finalizado')), 'Finalizados');
-  XLSX.writeFile(wb, `Contratos_${hoyISO()}.xlsx`);
+  XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='RIV'), 'ACTIVOS · RIVARA CONSIGNACIÓN (COND. 1)'), 'Activos Rivara C1');
+  XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='LTV'), 'ACTIVOS · LA TRANQUERA VERDE (COND. 1)'), 'Activos Tranquera C1');
+  XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='C2'), 'ACTIVOS · CONDICIÓN 2'), 'Activos Condición 2');
+  const rev = act.filter(c=>tipoDe(c)==='REV'); if(rev.length) XLSX.utils.book_append_sheet(wb, hojaContratos(rev, 'ACTIVOS · SIN CLASIFICAR'), 'A revisar');
+  XLSX.writeFile(wb, `Gestion_de_Contratos_${hoyISO()}.xlsx`);
 }
 
 /* =========================================================================
@@ -848,7 +894,7 @@ function exportar(){
    ========================================================================= */
 function backup(){
   state.lastBackup = ahora(); guardar();
-  descargar(`contratos_respaldo_${hoyISO()}.json`, new Blob([JSON.stringify(state,null,1)],{type:'application/json'}));
+  descargar(`contratos_respaldo_${hoyISO()}.json`, new Blob([JSON.stringify(state)],{type:'application/json'}));
   render();
 }
 function restaurar(file){
@@ -896,18 +942,18 @@ document.addEventListener('click', e=>{
     case 'ed-estado': {
       const c = state.contracts[editKey], ts = ahora();
       if(c.estado==='Finalizado'){
-        c.estado='Activo'; c.fechaFin=''; c.motivoFin=''; (c.historial ||= []).push({ts, txt:'Reactivado manualmente'});
+        c.estado='Activo'; c.fechaFin=''; c.motivoFin=''; c.estadoSistema=''; (c.historial ||= []).push({ts, txt:'Reactivado manualmente'});
         state.log.unshift({ts, archivo:'Acción manual', nuevos:0, cambios:1, finalizados:0, detalle:[`Contrato ${c.nroTxt} reactivado`]});
       } else {
-        const motivo = prompt('Motivo de finalización:', 'Finalizado manualmente'); if(motivo===null) break;
-        finalizarContrato(c, motivo||'Finalizado manualmente', ts);
-        state.log.unshift({ts, archivo:'Acción manual', nuevos:0, cambios:0, finalizados:1, detalle:[`Contrato ${c.nroTxt} finalizado: ${motivo}`]});
+        const motivo = prompt('Motivo (opcional):', 'Marcado cumplido manualmente'); if(motivo===null) break;
+        finalizarContrato(c, motivo||'Marcado cumplido manualmente', ts);
+        state.log.unshift({ts, archivo:'Acción manual', nuevos:0, cambios:0, finalizados:1, detalle:[`Contrato ${c.nroTxt} cumplido: ${motivo}`]});
       }
       guardar(); $('#dlg-edit').close(); render(); break;
     }
     case 'ed-eliminar': {
       const c = state.contracts[editKey];
-      if(!confirm(`¿Eliminar el contrato ${c.nroTxt}? (Si solo terminó, usá “Dar por finalizado”.)`)) break;
+      if(!confirm(`¿Eliminar el contrato ${c.nroTxt}? (Si solo terminó, usá “Marcar cumplido”.)`)) break;
       delete state.contracts[editKey];
       state.log.unshift({ts:ahora(), archivo:'Acción manual', nuevos:0, cambios:0, finalizados:0, detalle:[`Contrato ${c.nroTxt} eliminado`]});
       guardar(); $('#dlg-edit').close(); render(); toast('Contrato eliminado'); break;

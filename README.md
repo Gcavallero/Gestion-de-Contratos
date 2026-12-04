@@ -7,30 +7,37 @@ Es una sola página (`index.html`) que se abre en el navegador; no necesita inst
 
 1. Descargá la carpeta completa (con `index.html` y la carpeta `lib/`).
 2. Abrí `index.html` con Chrome, Edge o Firefox.
-3. Presioná **📥 Cargar Excel del sistema** y elegí el archivo.
+3. Presioná **📥 Cargar Excel** y elegí el archivo.
    - **Paso 1:** se reconocen las columnas por su nombre. Revisá y corregí si hace falta. La próxima vez se recuerda.
-   - **Paso 2:** muestra qué contratos son nuevos, cuáles cambiaron (por ejemplo, kg entregados), cuáles se pueden finalizar y cuáles activos no vinieron en el archivo. Destildá lo que no quieras y presioná **Aplicar cambios**.
-4. **📤 Exportar Excel** genera una planilla con hojas de Resumen, Rivara Consignación, Tranquera Verde, Condición 2 y Finalizados.
+   - **Paso 2:** muestra qué contratos son nuevos, cuáles cambiaron (por ejemplo, lo entregado), cuáles se pueden marcar como cumplidos y cuáles activos no vinieron en el archivo. Destildá lo que no quieras y presioná **Aplicar cambios**.
+4. **📤 Exportar Excel** genera la planilla en el mismo formato de siempre.
 
-## Reglas de clasificación (por número de contrato)
+## Formato
 
-| Numeración  | Tipo                                   | Condición   |
-|-------------|----------------------------------------|-------------|
-| > 5000      | Rivara SA – Consignación               | Condición 1 |
-| 2001 – 5000 | La Tranquera Verde                     | Condición 1 |
-| 100 – 999   | Condición 2 (Rivara o Tranquera Verde) | Condición 2 |
-| otros       | A revisar                              | —           |
+Las columnas son las mismas de la planilla de gestión: FECHA, CTO INTERNO, CONDICION, EMPRESA, ESPECIE, CORREDOR, CTO, DESTINO, LOC DESTINO, KG, ENTREGADO, RESTO, CUMPLIDO, ENTREGA, COSECHA, PRECIO y OBSERVACIONES.
+El Excel exportado respeta ese formato en la hoja **Contratos** (todos los contratos, con RESTO como fórmula). Además trae una hoja **Resumen** y una hoja por tipo con los contratos activos.
+Ese mismo Excel se puede volver a importar.
 
-En Condición 2 el negocio se asigna solo si la columna de cuenta o la de vendedor contiene “Rivara” o “Tranquera”. Si no, se asigna a mano desde el contrato.
+## Clasificación
 
-## Finalización
+Mandan las columnas **CONDICION** y **EMPRESA**. Si el archivo no las trae, se deduce el tipo por la numeración del contrato interno:
 
-Al importar se propone finalizar un contrato cuando:
+| Condición / Empresa     | Numeración    | Tipo                     |
+|-------------------------|---------------|--------------------------|
+| 1 · Rivara              | > 5000        | Rivara SA – Consignación |
+| 1 · La Tranquera Verde  | 1000 – 5000   | La Tranquera Verde       |
+| 2 · Rivara o Tranquera  | 2 o 3 dígitos | Condición 2              |
 
-- los kg entregados alcanzan a los contratados (con la tolerancia configurable), o
-- el estado del sistema dice cumplido, finalizado, cerrado, liquidado o anulado.
+Si la numeración no coincide con la condición/empresa cargada, el contrato se marca con ⚠️.
 
-Los contratos activos que no figuran en el archivo se listan aparte, sin tildar, para decidir a mano. Los finalizados no se borran: quedan en el filtro “Finalizados” y en su hoja del Excel exportado.
+## Cumplidos
+
+Al importar se propone marcar un contrato como cumplido cuando:
+
+- la columna CUMPLIDO dice "SI" (o el estado dice cumplido, finalizado, anulado, etc.), o
+- lo entregado alcanza los KG contratados (con la tolerancia configurable).
+
+Los contratos activos que no figuran en el archivo se listan aparte, sin tildar, para decidir a mano. Los cumplidos no se borran: se ven con el filtro "Cumplidos" y quedan en la hoja Contratos del Excel exportado con CUMPLIDO = SI.
 
 ## Dónde quedan los datos
 
