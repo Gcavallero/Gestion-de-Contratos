@@ -1,51 +1,215 @@
 # Gestión de Contratos de Granos
 
-Planilla web para llevar los contratos de venta de granos de **Rivara SA** y **La Tranquera Verde**.
-Es una sola página (`index.html`) que se abre en el navegador; no necesita instalación ni internet.
+App de la intranet Rivara para seguir los **contratos de venta** de granos y lo que
+falta entregar de cada uno. Los contratos salen del **ERP (Oracle)** y la planilla
+agrega lo que el ERP no tiene: condición, empresa (en Condición 2), precio,
+observaciones, cumplidos e historial.
 
-## Cómo usarla
+Puerto **1013** del host (verificar antes del primer despliegue, ver abajo) ·
+Python + FastAPI + Oracle Instant Client, como Informar CPE · SQLite en
+`/storage/contratos` · sesión del portal.
 
-1. Descargá la carpeta completa (con `index.html` y la carpeta `lib/`).
-2. Abrí `index.html` con Chrome, Edge o Firefox.
-3. Presioná **📥 Cargar Excel** y elegí el archivo.
-   - **Paso 1:** se reconocen las columnas por su nombre. Revisá y corregí si hace falta. La próxima vez se recuerda.
-   - **Paso 2:** muestra qué contratos son nuevos, cuáles cambiaron (por ejemplo, lo entregado), cuáles se pueden marcar como cumplidos y cuáles activos no vinieron en el archivo. Destildá lo que no quieras y presioná **Aplicar cambios**.
-4. **📤 Exportar Excel** genera la planilla en el mismo formato de siempre.
+## Una planilla por sociedad
 
-## Formato
+Cada esquema del ERP es una planilla aparte. **Los contratos de Rivara
+(`SYSADMIN`) y los de La Tranquera Verde (`SYSADMIN_ELN`) no se mezclan**: se
+consultan por separado, se guardan por separado y se exportan por separado. Se
+cambia de sociedad con el selector de arriba.
 
-Las columnas son las mismas de la planilla de gestión: FECHA, CTO INTERNO, CONDICION, EMPRESA, ESPECIE, CORREDOR, CTO, DESTINO, LOC DESTINO, KG, ENTREGADO, RESTO, CUMPLIDO, ENTREGA, COSECHA, PRECIO y OBSERVACIONES.
-El Excel exportado respeta ese formato en la hoja **Contratos** (todos los contratos, con RESTO como fórmula). Además trae una hoja **Resumen** y una hoja por tipo con los contratos activos.
-Ese mismo Excel se puede volver a importar.
+Las sociedades salen de `ORACLE_ESQUEMAS` en el `.env`. Para agregar una, se
+suma `ESQUEMA:Nombre` y se reinicia.
 
-## Clasificación
+## Actualizar desde el ERP
 
-Los Excel del sistema no traen la condición: se asigna sola por la numeración del contrato interno y queda guardada. Si el archivo trae **CONDICION** y **EMPRESA** (como la planilla de gestión), se respetan esas columnas.
+El botón **🔄 Actualizar desde el ERP** corre
+[`app/consultas/contratos_pendientes.sql`](app/consultas/contratos_pendientes.sql)
+contra el esquema de la sociedad elegida. La consulta trae los contratos de venta
+(`CNT_TIPO_CONTRATO = 'V'`) con fecha desde `CONTRATOS_DESDE` que todavía tienen
+kilos pendientes (`CNT_KILOS_PROMEDIO` > lo aplicado en `APLICACIONES_HIST`), con
+una fila por carta de porte.
 
-| Condición / Empresa     | Numeración    | Tipo                     |
-|-------------------------|---------------|--------------------------|
-| 1 · Rivara              | > 5000        | Rivara SA – Consignación |
-| 1 · La Tranquera Verde  | 1811 – 5000   | La Tranquera Verde       |
-| 2 · Rivara o Tranquera  | menor a 1000  | Condición 2              |
+La app agrupa por contrato y muestra la misma pantalla de revisión que antes
+tenía la importación de Excel:
 
-En Condición 2 la empresa no se deduce del número: queda "Sin asignar" hasta elegirla en el contrato. Los números del 1000 al 1810 quedan "A revisar". Si la numeración no coincide con la condición/empresa cargada, el contrato se marca con ⚠️.
+| Del ERP | Campo de la planilla |
+|---|---|
+| `CNT_NUMERO` | Cto. interno |
+| `CNT_FECHA` | Fecha |
+| `ESPECIES.ESP_DESCRIPCION` (o `CNT_ESPECIE`) | Especie |
+| `ENTIDADES.ENT_NOMBRE` del corredor | Corredor |
+| `CNT_CONTRATO_CORREDOR` | CTO |
+| `ENTIDADES.ENT_NOMBRE` del comprador | Destino |
+| `PROCEDENCIAS_DESTINOS.PDE_DESCRIPCION` del destino | Loc. destino |
+| `CNT_KILOS_PROMEDIO` | KG |
+| suma de `APC_KILOS_NETOS` | Entregado |
+| `CNT_FECHA_DESDE/HASTA_ENTREGAS` | Entrega |
+| `CNT_COSECHA` | Cosecha |
+| `APC_NUMERO_CARTA_PORTE` + kilos | Cartas de porte (en el detalle del contrato) |
 
-Del Excel solo se lee la hoja **Contratos**; las hojas ocultas se ignoran.
+- **Nuevos:** contratos que el ERP trae y la planilla no tiene.
+- **Con cambios:** cambió algún dato del ERP, por ejemplo lo entregado. Lo que es
+  solo de la planilla (condición, empresa, precio, observaciones) el ERP no lo pisa.
+- **Activos que no figuran:** como la consulta solo trae los que tienen kilos
+  pendientes, un contrato activo que deja de aparecer se entregó completo. Se
+  proponen como cumplidos, ya tildados.
 
-## Cumplidos
+Nada se guarda hasta **Aplicar cambios**.
 
-Al importar se propone marcar un contrato como cumplido cuando:
+La importación de Excel sigue disponible. Sirve para cargar la planilla de gestión
+actual la primera vez (trae CONDICION, EMPRESA y OBSERVACIONES).
 
-- la columna CUMPLIDO dice "SI" (o el estado dice cumplido, finalizado, anulado, etc.), o
-- lo entregado alcanza los KG contratados (con la tolerancia configurable).
+### Cómo se conecta a Oracle
 
-Los contratos activos que no figuran en el archivo se listan aparte, sin tildar, para decidir a mano. Los cumplidos no se borran: se ven con el filtro "Cumplidos" y quedan en la hoja Contratos del Excel exportado con CUMPLIDO = SI.
+Igual que Informar CPE (`app/oracle.py`):
 
-## Dónde quedan los datos
+- `python-oracledb` en **modo thick**, porque la base es 11.2. El Instant Client
+  19.28 va en la imagen (`Dockerfile`, Debian bookworm por `libaio1`).
+- Una sola conexión (`ORACLE_DSN`, `ORACLE_USUARIO`, `ORACLE_PASSWORD`) lee
+  todos los esquemas.
+- El nombre del esquema se interpola en el SQL solo si está en
+  `ORACLE_ESQUEMAS`; nunca viene de la pantalla. La fecha va por bind variable.
 
-Los datos se guardan en el navegador (almacenamiento local) de la computadora donde se usa.
-Usá **Configuración y respaldo → Descargar respaldo** con frecuencia. El archivo `.json` sirve para recuperar todo o para pasarlo a otra PC con **Restaurar respaldo**.
+## Acceso
 
-## Librerías
+No tiene usuarios propios: usa la sesión del portal, igual que Movimiento de granos.
 
-- [SheetJS](https://sheetjs.com) 0.18.5 (`lib/xlsx.full.min.js`, licencia Apache 2.0) para leer y escribir Excel.
+1. Valida la cookie `rivara_he` con el mismo `JWT_SECRET` que el portal.
+2. Le pregunta al portal (`GET /api/auth/me`, con la misma cookie) si el usuario
+   tiene la app `APP_ID` habilitada.
+3. Si el portal no responde, no deja entrar (falla cerrada).
+
+| Qué | Quién |
+|---|---|
+| Ver y exportar | Todos los que tienen la app asignada en el portal |
+| Actualizar desde el ERP, importar, editar, restaurar | Administradores del portal y mails de `EDITORES` |
+
+## Datos y respaldo
+
+`/storage/contratos/contratos.db` (SQLite) guarda un documento por sociedad.
+Hay **control de concurrencia**: si dos personas guardan a la vez, la segunda
+recibe un aviso y se recargan los datos, en vez de pisar al otro.
+
+Cada guardado deja la versión anterior en la tabla `versiones` (las últimas
+`VERSIONES_GUARDADAS`). Desde **Configuración → Versiones anteriores** se
+descarga cualquiera y se vuelve atrás con **Restaurar respaldo**.
+
+Backup en caliente desde el host (SQLite en WAL: no copiar el `.db` con `cp`):
+
+```bash
+sudo sqlite3 /storage/contratos/contratos.db ".backup '/RUTA/BACKUP/contratos-$(date +%F).db'"
+```
+
+### Pasar los datos de la versión anterior
+
+La versión anterior guardaba todo en el navegador. Para no perder condición,
+empresa y observaciones:
+
+1. En la versión vieja, **Configuración → Descargar respaldo** (`.json`).
+2. En la app nueva, elegir la sociedad y **Configuración → Restaurar respaldo**.
+3. Después, **Actualizar desde el ERP**.
+
+## Despliegue
+
+**1. Verificar que el puerto 1013 esté libre:**
+
+```bash
+docker ps --format 'table {{.Names}}\t{{.Ports}}' | grep 1013
+```
+
+Si sale algo, cambiar el puerto en `docker-compose.yml` antes de seguir.
+
+**2. Clonar** (el script corta pidiendo el `.env` la primera vez):
+
+```bash
+/srv/deploy-app.sh contratos https://github.com/Gcavallero/Gestion-de-Contratos.git
+```
+
+**3. Permisos del directorio de datos** (el contenedor corre como UID 10001):
+
+```bash
+sudo mkdir -p /storage/contratos
+sudo chown -R 10001:10001 /storage/contratos
+```
+
+**4. Configurar:**
+
+```bash
+cd /srv/contratos
+sudo cp .env.example .env
+sudo nano .env
+sudo chmod 600 .env
+```
+
+- `JWT_SECRET`: el mismo valor que en `/srv/intranet/.env`.
+- `ORACLE_*`: los mismos valores que en `/srv/informarcpe/.env`.
+- `EDITORES`: los mails que pueden modificar.
+
+**5. Levantar:**
+
+```bash
+/srv/deploy-app.sh contratos
+```
+
+**6. Verificar:**
+
+```bash
+docker compose -f /srv/contratos/docker-compose.yml ps
+```
+
+```bash
+curl -s http://127.0.0.1:1013/salud
+```
+
+Tiene que decir `healthy` y `"problemas": []`. Un `503` lista lo que falta en el `.env`.
+
+**7. Verificar que llega al portal:**
+
+```bash
+docker exec contratos python -c "import urllib.request; print(urllib.request.urlopen('http://host.docker.internal:1003/healthz', timeout=5).status)"
+```
+
+**8. Probar la conexión a Oracle y la consulta sin entrar a la web:**
+
+```bash
+docker exec contratos python -c "from app import oracle; print(oracle.probar()); print({e: len(oracle.contratos(e)) for e in ['SYSADMIN','SYSADMIN_ELN']})"
+```
+
+Tiene que imprimir la versión de Oracle y la cantidad de contratos pendientes de cada esquema.
+
+**9. Darla de alta en el portal:** Administrar → agregar app.
+
+| Campo | Valor |
+|---|---|
+| nombre | Gestión de contratos |
+| id | `gestion-de-contratos` (tiene que coincidir con `APP_ID`) |
+| puerto | 1013 |
+
+Agregar la fila del puerto en el §1 del contrato de despliegue
+(`Rivara-Infraestructura`).
+
+Para actualizar: `/srv/deploy-app.sh contratos`.
+
+## Desarrollo local
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+AUTH_DESACTIVADA=true DB_PATH=./data/contratos.db uvicorn app.main:app --reload --port 8000
+```
+
+Sin Oracle la planilla funciona igual (importar Excel, editar, exportar); solo
+falla el botón del ERP.
+
+## Estructura
+
+```
+app/
+  main.py                  rutas: página, /api/sesion, /api/estado, /api/erp, /salud
+  auth.py                  sesión del portal y permiso por app
+  oracle.py                conexión a Oracle y armado de contratos
+  consultas/contratos_pendientes.sql
+  estado.py                SQLite con versiones
+  config.py                todo lo que se lee del .env
+  static/index.html        la planilla (front)
+  static/lib/xlsx.full.min.js   SheetJS (Apache 2.0)
+```

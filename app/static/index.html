@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestión de Contratos de Granos</title>
-<script src="lib/xlsx.full.min.js"></script>
+<link rel="icon" href="/static/logo-rivara.png">
+<script src="/static/lib/xlsx.full.min.js"></script>
 <style>
   :root{
-    --bg:#f4f5f2; --panel:#fff; --ink:#1f2522; --muted:#66706a; --line:#dfe3dd;
-    --accent:#2f6b3f; --accent-ink:#fff;
+    --bg:#F4F3EC; --panel:#fff; --ink:#23301F; --muted:#66706a; --line:#dfe3dd;
+    --accent:#3c5a32; --accent-ink:#fff;
     --riv:#1d5fa8; --ltv:#2e7d4f; --c2:#a86a12; --rev:#b83232;
     --ok:#2e7d4f; --warn:#a86a12; --bad:#b83232;
   }
@@ -90,19 +91,31 @@
   .log ul{margin:0;padding:0 14px 12px 34px;font-size:13px}
   .twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:20px}
   .hint{font-size:12px;color:var(--muted)}
+  header .logo{height:38px;width:auto}
+  .sociedades{display:flex;gap:4px;background:#EDF1E5;border:1px solid #D3DCC6;border-radius:999px;padding:3px}
+  .sociedades button{border:0;background:none;font:inherit;padding:5px 14px;border-radius:999px;cursor:pointer;color:var(--ink)}
+  .sociedades button.on{background:var(--accent);color:#fff;font-weight:600}
+  .usuario{font-size:12px;color:var(--muted);display:flex;flex-direction:column;align-items:flex-end}
+  .usuario a{color:var(--accent)}
+  body.solo-lectura .ed{display:none !important}
+  .estado-guardado{font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
 <header>
+  <img class="logo" src="/static/logo-rivara.png" alt="Rivara">
   <div>
     <h1>Gestión de Contratos de Granos</h1>
-    <div class="sub">Rivara SA · La Tranquera Verde</div>
+    <div class="sub" id="sub">Contratos de venta · <span class="estado-guardado" id="estado-guardado"></span></div>
   </div>
+  <div class="sociedades" id="sociedades"></div>
   <div class="acciones">
-    <button class="btn pri" data-act="cargar-xlsx">📥 Cargar Excel</button>
+    <button class="btn pri ed" data-act="erp">🔄 Actualizar desde el ERP</button>
+    <button class="btn ed" data-act="cargar-xlsx">📥 Cargar Excel</button>
     <button class="btn" data-act="exportar">📤 Exportar Excel</button>
-    <button class="btn" data-act="nuevo">＋ Nuevo contrato</button>
+    <button class="btn ed" data-act="nuevo">＋ Nuevo contrato</button>
   </div>
+  <div class="usuario" id="usuario"></div>
 </header>
 <nav class="tabs">
   <button data-tab="resumen">Resumen</button>
@@ -289,21 +302,62 @@ function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on
 function descargar(nombre, blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nombre; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
 
 /* =========================================================================
-   Estado y persistencia (se guarda en este navegador)
-   ========================================================================= */
-const LS_KEY = 'gestionContratosGranos_v2';
+   Estado y persistencia (en el servidor, una planilla por sociedad)
+   =========================================================================
+   Cada sociedad (esquema del ERP) tiene su propia planilla: los contratos de
+   Rivara y los de La Tranquera Verde no se mezclan. Cada guardado manda la
+   versión que se leyó; si otro usuario guardó en el medio, el servidor
+   responde 409 y se recarga lo último. */
 function estadoInicial(){ return {contracts:{}, log:[], settings:{tolerancia:0, mapping:{}, dupMode:'ultima'}, lastBackup:null}; }
-function cargarEstado(){
-  try{
-    const s = JSON.parse(localStorage.getItem(LS_KEY));
-    if(s && s.contracts){ const base=estadoInicial(); return {...base, ...s, settings:{...base.settings, ...(s.settings||{})}}; }
-  }catch(e){}
-  return estadoInicial();
+function normalizarEstado(s){
+  const base = estadoInicial();
+  return (s && s.contracts) ? {...base, ...s, settings:{...base.settings, ...(s.settings||{})}} : base;
 }
-let state = cargarEstado();
+let state = estadoInicial();
+let sesion = null;          // {usuario, sociedades, portal, erp}
+let soc = null;             // esquema de la sociedad elegida
+let version = 0;            // versión del servidor que tenemos
+let cola = Promise.resolve();
+const LS_SOC = 'gestionContratos_sociedad';
+const socNombre = () => (sesion?.sociedades.find(x=>x.esquema===soc)||{}).nombre || soc || '';
+const puedeEditar = () => !!sesion?.usuario?.puedeEditar;
+
+async function api(url, opts={}){
+  const r = await fetch(url, {credentials:'same-origin', ...opts});
+  if(r.status===401){ location.href = sesion?.portal || '/'; throw new Error('La sesión venció'); }
+  let cuerpo = null; try{ cuerpo = await r.json(); }catch(e){}
+  if(!r.ok){ const err = new Error((cuerpo && (cuerpo.detail || cuerpo.error)) || ('HTTP '+r.status)); err.status=r.status; err.cuerpo=cuerpo; throw err; }
+  return cuerpo;
+}
+function marcarGuardado(txt){ const el=$('#estado-guardado'); if(el) el.textContent = txt; }
+async function cargarSociedad(esq){
+  soc = esq; try{ localStorage.setItem(LS_SOC, esq); }catch(e){}
+  marcarGuardado('cargando…');
+  const r = await api(`/api/estado/${encodeURIComponent(esq)}`);
+  state = normalizarEstado(r.datos); version = r.version;
+  marcarGuardado(r.actualizado ? `guardado ${fmtFechaHora(r.actualizado)}${r.usuario?' por '+r.usuario:''}` : 'sin datos todavía');
+  pintarSociedades(); render();
+}
 function guardar(){
-  try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
-  catch(e){ alert('No se pudieron guardar los datos en el navegador: '+e.message+'\nDescargá un respaldo desde Configuración.'); }
+  if(!puedeEditar()){ toast('Solo lectura: no tenés permiso para modificar'); return; }
+  const esq = soc, foto = JSON.stringify(state);
+  marcarGuardado('guardando…');
+  cola = cola.then(async ()=>{
+    try{
+      const r = await api(`/api/estado/${encodeURIComponent(esq)}`, {method:'PUT', headers:{'Content-Type':'application/json'},
+        body:`{"version":${version},"datos":${foto}}`});
+      if(esq===soc){ version = r.version; marcarGuardado(`guardado ${fmtFechaHora(ahora())}`); }
+    }catch(err){
+      if(err.status===409) alert('Otro usuario modificó esta planilla mientras la tenías abierta. Se recargan sus datos: repetí tu último cambio.');
+      else alert('No se pudo guardar: '+err.message+'\nSe recargan los datos del servidor.');
+      if(esq===soc) await cargarSociedad(esq).catch(()=>{});
+    }
+  });
+  return cola;
+}
+function pintarSociedades(){
+  $('#sociedades').innerHTML = (sesion?.sociedades||[]).map(x=>`<button data-act="soc" data-esq="${esc(x.esquema)}" class="${x.esquema===soc?'on':''}">${esc(x.nombre)}</button>`).join('');
+  document.title = `Contratos · ${socNombre()} — Rivara`;
 }
 const lista = () => Object.values(state.contracts);
 const activos = () => lista().filter(c => c.estado!=='Finalizado');
@@ -330,10 +384,12 @@ function totales(arr){
 }
 function vistaResumen(){
   if(!lista().length) return `<div class="vacio">
-      <p style="font-size:16px;color:var(--ink)">Todavía no hay contratos cargados.</p>
-      <p>Usá <b>📥 Cargar Excel</b> para importar tu planilla de gestión actual o un Excel exportado del sistema.<br>
+      <p style="font-size:16px;color:var(--ink)">Todavía no hay contratos cargados para <b>${esc(socNombre())}</b>.</p>
+      <p>Usá <b>🔄 Actualizar desde el ERP</b> para traer los contratos de venta pendientes,
+      o <b>📥 Cargar Excel</b> para importar primero tu planilla de gestión actual (con condición, empresa y observaciones).<br>
       Los contratos se clasifican solos por condición, empresa y numeración.</p>
-      <button class="btn pri" data-act="cargar-xlsx">📥 Cargar Excel</button></div>`;
+      <div class="ed" style="display:flex;gap:8px;justify-content:center"><button class="btn pri" data-act="erp">🔄 Actualizar desde el ERP</button>
+      <button class="btn" data-act="cargar-xlsx">📥 Cargar Excel</button></div></div>`;
   const act = activos();
   let html = '<div class="grid cards">';
   for(const t of ORDEN_TIPOS){
@@ -481,7 +537,7 @@ function vistaHistorial(){
 
 /* ---------- Configuración ---------- */
 function vistaConfig(){
-  const tam = new Blob([localStorage.getItem(LS_KEY)||'']).size;
+  const tam = new Blob([JSON.stringify(state)]).size;
   return `<div class="twocol">
   <div class="card">
     <h3>Reglas de clasificación</h3>
@@ -498,13 +554,18 @@ function vistaConfig(){
   </div>
   <div class="card">
     <h3>Respaldo de datos</h3>
-    <p class="hint">Los datos quedan guardados <b>en este navegador, en esta computadora</b>. Descargá un respaldo con frecuencia: sirve para no perder nada y para pasar los datos a otra PC.</p>
-    <p>Último respaldo: <b>${state.lastBackup?fmtFechaHora(state.lastBackup):'nunca'}</b> · ${lista().length} contratos · ${(tam/1024).toFixed(0)} KB</p>
+    <p class="hint">Los datos de <b>${esc(socNombre())}</b> se guardan <b>en el servidor</b> y los ve todo el que entra desde el portal. Cada guardado deja la versión anterior, así que cualquier cambio se puede deshacer.
+    Con <b>Restaurar respaldo</b> podés subir un <code>.json</code> descargado de la versión anterior de esta planilla (la que guardaba en el navegador).</p>
+    <p>Último respaldo: <b>${state.lastBackup?fmtFechaHora(state.lastBackup):'nunca'}</b> · ${lista().length} contratos · ${(tam/1024).toFixed(0)} KB · versión ${version}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn pri" data-act="backup">💾 Descargar respaldo</button>
-      <button class="btn" data-act="restaurar">♻️ Restaurar respaldo</button>
-      <button class="btn danger" data-act="borrar-todo">🗑 Borrar todos los datos</button>
+      <button class="btn ed" data-act="restaurar">♻️ Restaurar respaldo</button>
+      <button class="btn danger ed" data-act="borrar-todo">🗑 Borrar todos los datos</button>
+      <button class="btn ed" data-act="versiones">🕘 Versiones anteriores</button>
     </div>
+    <div id="versiones"></div>
+    <h3 style="margin-top:18px">ERP</h3>
+    <p class="hint">“Actualizar desde el ERP” trae los contratos de venta (tipo V) de ${esc(socNombre())} con fecha desde el ${fmtFecha(sesion?.erp?.desde)} que todavía tienen kilos pendientes. Los que ya no aparecen se proponen como cumplidos.</p>
   </div></div>`;
 }
 
@@ -617,12 +678,13 @@ function contratoDesdeRegistro(rec){
   const tn = tipoPorNumero(c.nro);
   if(c.condicion==null) c.condicion = tn==='C2' ? 2 : (tn==='RIV'||tn==='LTV') ? 1 : null;
   if(!c.empresa && c.condicion===1 && (tn==='RIV'||tn==='LTV')) c.empresa = tn==='RIV' ? 'Rivara' : 'LTV';
+  for(const k of ['cpes','procedencia','moneda']) if(rec[k]!=null) c[k] = rec[k];
   c.empresaManual = false; c.estado = 'Activo'; c.fechaFin = ''; c.motivoFin = '';
   c.alta = ahora(); c.actualizado = c.alta; c.historial = [];
   return c;
 }
 function analizar(){
-  const {recs, errores, dups} = leerRegistros();
+  const {recs, errores, dups} = imp.registros || leerRegistros();
   const A = {nuevos:[], cambios:[], finalizar:[], ausentes:[], errores, dups, sinCambios:0, total:recs.length};
   const vistos = new Set();
   for(const rec of recs){
@@ -644,7 +706,8 @@ function analizar(){
       if(fin) A.finalizar.push({key:rec.key, motivo:fin, kc:merged.kgContratados, ke:merged.kgEntregados, sel:true});
     }
   }
-  for(const c of lista()) if(c.estado!=='Finalizado' && !vistos.has(c.key)) A.ausentes.push({key:c.key, sel:false});
+  // Del ERP solo vienen los pendientes: si un activo ya no está, se entregó completo (se propone tildado).
+  for(const c of lista()) if(c.estado!=='Finalizado' && !vistos.has(c.key)) A.ausentes.push({key:c.key, sel:imp.fuente==='erp'});
   return A;
 }
 function finalizarContrato(c, motivo, ts){
@@ -665,7 +728,10 @@ function aplicarImportacion(){
     it.cambios.forEach(ch=>c[ch.k]=ch.a); c.actualizado=ts; (c.historial ||= []).push({ts, txt}); nC++;
     det.push(`Contrato ${c.nroTxt}: ${txt}`);
   }
-  const fins = [...A.finalizar, ...A.ausentes.map(x=>Object.assign(x,{motivo:'No figura en el archivo del sistema'}))];
+  // Las CPE y datos de referencia del ERP se actualizan siempre (no son cambios que haya que revisar)
+  if(imp.fuente==='erp') for(const rec of imp.registros.recs){ const c=state.contracts[rec.key]; if(c) for(const k of ['cpes','procedencia','moneda']) c[k]=rec[k]; }
+  const motivoAus = imp.fuente==='erp' ? 'Ya no figura con kilos pendientes en el ERP' : 'No figura en el archivo del sistema';
+  const fins = [...A.finalizar, ...A.ausentes.map(x=>Object.assign(x,{motivo:motivoAus}))];
   for(const it of fins) if(it.sel){
     const c = state.contracts[it.key];
     if(!c || c.estado==='Finalizado') continue;
@@ -673,14 +739,37 @@ function aplicarImportacion(){
     det.push(`Contrato ${c.nroTxt} cumplido: ${it.motivo}`);
   }
   // recordar el mapeo de columnas para la próxima vez
-  const hs = encabezados(), mp = {};
-  for(const f of FIELDS) mp[f.k] = imp.map[f.k]!=null ? norm(hs[imp.map[f.k]]) : '__none__';
-  state.settings.mapping = mp; state.settings.dupMode = imp.dupMode;
+  if(imp.fuente!=='erp'){
+    const hs = encabezados(), mp = {};
+    for(const f of FIELDS) mp[f.k] = imp.map[f.k]!=null ? norm(hs[imp.map[f.k]]) : '__none__';
+    state.settings.mapping = mp; state.settings.dupMode = imp.dupMode;
+  }
   state.log.unshift({ts, archivo:imp.fileName, nuevos:nN, cambios:nC, finalizados:nF, detalle:det});
   guardar();
   $('#dlg-import').close(); imp = null;
   toast(`Listo: ${nN} nuevos, ${nC} actualizados, ${nF} cumplidos`);
   render();
+}
+
+/* ---------- Actualizar desde el ERP ---------- */
+// Campos que trae la consulta al ERP. El resto (condición, empresa, precio,
+// observaciones) es de la planilla y el ERP nunca lo pisa.
+const CAMPOS_ERP = ['fecha','grano','corredor','ctoExterno','destino','locDestino','kgContratados','kgEntregados','entrega','cosecha'];
+async function actualizarDesdeERP(btn){
+  if(btn) btn.disabled = true;
+  toast('Consultando el ERP…');
+  try{
+    const esq = soc;
+    const r = await api(`/api/erp/${encodeURIComponent(esq)}`);
+    if(esq!==soc) return;   // cambiaron de sociedad mientras consultaba
+    imp = {fuente:'erp', fileName:`ERP ${r.sociedad}`, consultado:r.consultado, desde:r.desde,
+           map:Object.fromEntries(CAMPOS_ERP.map(k=>[k,true])),
+           registros:{recs:r.contratos, errores:[], dups:[]}};
+    imp.analysis = analizar();
+    pasoRevision();
+    $('#dlg-import').showModal();
+  }catch(err){ alert('No se pudo consultar el ERP:\n'+err.message); }
+  finally{ if(btn) btn.disabled = false; }
 }
 
 /* ---------- Pantallas del importador ---------- */
@@ -690,7 +779,7 @@ function pasoMapeo(){
   const muestra = (()=>{ try{ return leerRegistros().recs.slice(0,5); }catch(e){ return []; } })();
   const camposMuestra = FIELDS.filter(f=>f.k!=='nro' && m[f.k]!=null).slice(0,10);
   $('#dlg-import').innerHTML = `
-  <div class="dlg-h"><h3>Importar: ${esc(imp.fileName)}</h3><span class="muted">Paso 1 de 2 · Columnas</span></div>
+  <div class="dlg-h"><h3>Importar: ${esc(imp.fileName)} · ${esc(socNombre())}</h3><span class="muted">Paso 1 de 2 · Columnas</span></div>
   <div class="dlg-b">
     <div class="filtros">
       <label>Hoja: <select data-imp="hoja">${imp.hojas.map(n=>`<option ${n===imp.sheetName?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
@@ -723,7 +812,8 @@ function pasoRevision(){
     <span class="pill prox">${A.ausentes.length} activos que no figuran</span>
     <span class="pill fin">${A.sinCambios} sin cambios</span>
     ${A.errores.length?`<span class="pill venc">${A.errores.length} filas con error</span>`:''}</div>
-    <p class="hint">Revisá y destildá lo que no quieras aplicar. Nada se guarda hasta que presiones <b>Aplicar cambios</b>.</p>`;
+    <p class="hint">Revisá y destildá lo que no quieras aplicar. Nada se guarda hasta que presiones <b>Aplicar cambios</b>.</p>
+    ${imp.fuente==='erp'?`<p class="hint">Consulta al ERP de <b>${esc(socNombre())}</b> del ${fmtFechaHora(imp.consultado)}: contratos de venta desde el ${fmtFecha(imp.desde)} con kilos pendientes.</p>`:''}`;
   if(A.nuevos.length){
     // primero los activos, después los que entran ya cumplidos
     const orden = A.nuevos.map((it,i)=>[it,i]).sort((a,b)=>(!!a[0].fin)-(!!b[0].fin) || a[0].c.nro-b[0].c.nro);
@@ -742,19 +832,21 @@ function pasoRevision(){
     <thead><tr><th>${all('finalizar',A.finalizar)}</th><th>Cto. int.</th><th>Tipo</th><th class="n">KG</th><th class="n">Entregado</th><th>Motivo</th></tr></thead><tbody>
     ${A.finalizar.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('finalizar',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td class="n">${fmtKg(it.kc)}</td><td class="n">${fmtKg(it.ke)}</td><td>${esc(it.motivo)}</td></tr>`; }).join('')}
     </tbody></table></div></details>`;
-  if(A.ausentes.length) h += `<details class="sec"><summary>Activos que no figuran en este archivo (${A.ausentes.length})</summary><div>
-    <p class="hint">Están activos en la planilla pero no vinieron en el archivo. Si el sistema solo exporta los contratos vigentes, probablemente estén terminados: tildá los que quieras marcar como cumplidos.</p><table>
+  if(A.ausentes.length) h += `<details class="sec" ${imp.fuente==='erp'?'open':''}><summary>Activos que no figuran ${imp.fuente==='erp'?'como pendientes en el ERP':'en este archivo'} (${A.ausentes.length})</summary><div>
+    <p class="hint">${imp.fuente==='erp'
+      ? 'Están activos en la planilla pero el ERP ya no los trae con kilos pendientes: se entregaron completos (o son anteriores a la fecha de corte). Quedan tildados para marcarlos como cumplidos.'
+      : 'Están activos en la planilla pero no vinieron en el archivo. Si el sistema solo exporta los contratos vigentes, probablemente estén terminados: tildá los que quieras marcar como cumplidos.'}</p><table>
     <thead><tr><th>${all('ausentes',A.ausentes)}</th><th>Cto. int.</th><th>Tipo</th><th>Especie</th><th>Destino</th><th class="n">KG</th><th class="n">Entregado</th><th class="n">Resto</th></tr></thead><tbody>
     ${A.ausentes.map((it,i)=>{ const c=C(it.key); return `<tr><td>${chk('ausentes',i,it.sel)}</td><td>${esc(c.nroTxt)}</td><td>${tb(c)}</td><td>${esc(c.grano)}</td><td>${esc(c.destino)}</td><td class="n">${fmtKg(c.kgContratados)}</td><td class="n">${fmtKg(c.kgEntregados)}</td><td class="n">${fmtKg(resto(c))}</td></tr>`; }).join('')}
     </tbody></table></div></details>`;
   if(A.errores.length || A.dups.length) h += `<details class="sec"><summary>Advertencias (${A.errores.length + (A.dups.length?1:0)})</summary><div><ul>
     ${A.errores.map(e=>`<li>${esc(e)}</li>`).join('')}
     ${A.dups.length?`<li>Contratos repetidos en varias filas (${imp.dupMode==='sumar'?'se sumó lo entregado':'se tomó la última fila'}): ${A.dups.map(esc).join(', ')}</li>`:''}</ul></div></details>`;
-  if(!A.nuevos.length && !A.cambios.length && !A.finalizar.length && !A.ausentes.length) h += '<div class="vacio">El archivo no trae novedades: todo coincide con lo que ya está cargado.</div>';
+  if(!A.nuevos.length && !A.cambios.length && !A.finalizar.length && !A.ausentes.length) h += `<div class="vacio">${imp.fuente==='erp'?'El ERP':'El archivo'} no trae novedades: todo coincide con lo que ya está cargado.</div>`;
   $('#dlg-import').innerHTML = `
-  <div class="dlg-h"><h3>Importar: ${esc(imp.fileName)}</h3><span class="muted">Paso 2 de 2 · Revisar cambios (${A.total} contratos leídos)</span></div>
+  <div class="dlg-h"><h3>${imp.fuente==='erp'?'Actualizar desde el ERP':'Importar: '+esc(imp.fileName)} · ${esc(socNombre())}</h3><span class="muted">${imp.fuente==='erp'?'':'Paso 2 de 2 · '}Revisar cambios (${A.total} contratos leídos)</span></div>
   <div class="dlg-b">${h}</div>
-  <div class="dlg-f"><button class="btn" data-act="imp-volver">← Volver</button><button class="btn" data-act="imp-cancelar">Cancelar</button><button class="btn pri" data-act="imp-aplicar">Aplicar cambios</button></div>`;
+  <div class="dlg-f">${imp.fuente==='erp'?'':'<button class="btn" data-act="imp-volver">← Volver</button>'}<button class="btn" data-act="imp-cancelar">Cancelar</button><button class="btn pri" data-act="imp-aplicar">Aplicar cambios</button></div>`;
 }
 
 /* =========================================================================
@@ -781,13 +873,18 @@ function abrirEdicion(key){
       <label>Empresa<select name="empresa">${['','Rivara','LTV'].map(k=>`<option value="${k}" ${(c.empresa||'')===k?'selected':''}>${k?empresaLabel(k):'(según numeración)'}</option>`).join('')}</select></label>
       ${CAMPOS_FORM.map(campo).join('')}
     </div>
+    ${key && (c.procedencia||c.moneda) ? `<p class="hint">ERP · Procedencia: ${esc(c.procedencia||'—')} · Moneda: ${esc(c.moneda||'—')}</p>`:''}
+    ${key && c.cpes?.length ? `<h2>Cartas de porte aplicadas (ERP) · ${c.cpes.length}</h2><div class="tablewrap" style="max-height:220px"><table>
+      <thead><tr><th>Carta de porte</th><th class="n">Kilos netos</th></tr></thead>
+      <tbody>${c.cpes.map(x=>`<tr><td>${esc(x.cpe)}</td><td class="n">${fmtKg(x.kg)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td class="n">${fmtKg(c.cpes.reduce((s,x)=>s+(x.kg||0),0))}</td></tr></tfoot></table></div>`:''}
     ${key && c.historial?.length ? `<h2>Historial del contrato</h2><ul class="chg">${[...c.historial].reverse().map(h=>`<li><b>${fmtFechaHora(h.ts)}</b> — ${esc(h.txt)}</li>`).join('')}</ul>`:''}
   </div>
   <div class="dlg-f">
-    ${key?`<button type="button" class="btn danger" data-act="ed-eliminar" style="margin-right:auto">Eliminar</button>
-      <button type="button" class="btn" data-act="ed-estado">${c.estado==='Finalizado'?'Reactivar':'Marcar cumplido'}</button>`:''}
+    ${key?`<button type="button" class="btn danger ed" data-act="ed-eliminar" style="margin-right:auto">Eliminar</button>
+      <button type="button" class="btn ed" data-act="ed-estado">${c.estado==='Finalizado'?'Reactivar':'Marcar cumplido'}</button>`:''}
     <button type="button" class="btn" data-act="ed-cerrar">Cancelar</button>
-    <button type="submit" class="btn pri">Guardar</button>
+    <button type="submit" class="btn pri ed">Guardar</button>
   </div></form>`;
   $('#dlg-edit').showModal();
 }
@@ -883,7 +980,7 @@ function exportar(){
   if(!lista().length){ toast('No hay contratos para exportar'); return; }
   const wb = XLSX.utils.book_new(), act = activos();
   const fila = (lbl,arr) => { const T=totales(arr); return [lbl,T.n,{kg:T.kc},{kg:T.ke},{kg:T.kp}]; };
-  const res = [['Resumen de contratos activos'], ['Generado', fmtFecha(hoyISO())], [],
+  const res = [[`Resumen de contratos activos · ${socNombre()}`], ['Generado', fmtFecha(hoyISO())], [],
     ['Tipo','Contratos','KG','Entregado','Resto a entregar']];
   ORDEN_TIPOS.forEach(t=>{ const a=act.filter(c=>tipoDe(c)===t); if(a.length) res.push(fila(TIPOS[t].label,a)); });
   res.push(fila('TOTAL',act), [], ['Empresa','Contratos','KG','Entregado','Resto a entregar']);
@@ -892,21 +989,21 @@ function exportar(){
   [...new Set(act.map(c=>c.grano||'(sin especie)'))].sort().forEach(g=>res.push(fila(g, act.filter(c=>(c.grano||'(sin especie)')===g))));
   const wsR = {}; res.forEach((row,r)=>row.forEach((v,c)=>{ wsR[XLSX.utils.encode_cell({r,c})] = celda(v,r); }));
   wsR['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:res.length-1,c:4}}); wsR['!cols'] = [{wch:30},{wch:11},{wch:14},{wch:14},{wch:16}];
-  XLSX.utils.book_append_sheet(wb, hojaContratos(lista(), 'CONTRATOS RSA/LTV'), 'Contratos');
+  XLSX.utils.book_append_sheet(wb, hojaContratos(lista(), `CONTRATOS ${socNombre().toUpperCase()}`), 'Contratos');
   XLSX.utils.book_append_sheet(wb, wsR, 'Resumen');
   XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='RIV'), 'ACTIVOS · RIVARA CONSIGNACIÓN (COND. 1)'), 'Activos Rivara C1');
   XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='LTV'), 'ACTIVOS · LA TRANQUERA VERDE (COND. 1)'), 'Activos Tranquera C1');
   XLSX.utils.book_append_sheet(wb, hojaContratos(act.filter(c=>tipoDe(c)==='C2'), 'ACTIVOS · CONDICIÓN 2'), 'Activos Condición 2');
   const rev = act.filter(c=>tipoDe(c)==='REV'); if(rev.length) XLSX.utils.book_append_sheet(wb, hojaContratos(rev, 'ACTIVOS · SIN CLASIFICAR'), 'A revisar');
-  XLSX.writeFile(wb, `Gestion_de_Contratos_${hoyISO()}.xlsx`);
+  XLSX.writeFile(wb, `Gestion_de_Contratos_${socNombre().replace(/[^\w]+/g,'_')}_${hoyISO()}.xlsx`);
 }
 
 /* =========================================================================
    Respaldo
    ========================================================================= */
 function backup(){
-  state.lastBackup = ahora(); guardar();
-  descargar(`contratos_respaldo_${hoyISO()}.json`, new Blob([JSON.stringify(state)],{type:'application/json'}));
+  if(puedeEditar()){ state.lastBackup = ahora(); guardar(); }
+  descargar(`contratos_${socNombre().replace(/[^\w]+/g,'_')}_respaldo_${hoyISO()}.json`, new Blob([JSON.stringify(state)],{type:'application/json'}));
   render();
 }
 function restaurar(file){
@@ -915,7 +1012,7 @@ function restaurar(file){
     try{
       const s = JSON.parse(e.target.result);
       if(!s || typeof s.contracts!=='object') throw new Error('el archivo no es un respaldo de esta planilla');
-      if(!confirm(`Se reemplazarán los ${lista().length} contratos actuales por los ${Object.keys(s.contracts).length} del respaldo. ¿Continuar?`)) return;
+      if(!confirm(`Se reemplazarán los ${lista().length} contratos actuales de ${socNombre()} por los ${Object.keys(s.contracts).length} del respaldo. ¿Continuar?`)) return;
       const base = estadoInicial(); state = {...base, ...s, settings:{...base.settings, ...(s.settings||{})}};
       guardar(); render(); toast('Respaldo restaurado');
     }catch(err){ alert('No se pudo restaurar: '+err.message); }
@@ -934,6 +1031,17 @@ document.addEventListener('click', e=>{
   if(el.tagName==='A') e.preventDefault();
   switch(act){
     case 'cargar-xlsx': $('#file-xlsx').value=''; $('#file-xlsx').click(); break;
+    case 'erp': actualizarDesdeERP(el); break;
+    case 'soc': if(el.dataset.esq!==soc){ $('#dlg-import').open && $('#dlg-import').close(); imp=null; cargarSociedad(el.dataset.esq).catch(err=>alert('No se pudo cargar: '+err.message)); } break;
+    case 'versiones':
+      api(`/api/estado/${encodeURIComponent(soc)}/versiones`).then(vs=>{
+        $('#versiones').innerHTML = vs.length ? `<p class="hint" style="margin-top:12px">Para volver a una versión: descargala y usá <b>Restaurar respaldo</b>.</p><div class="tablewrap" style="max-height:260px"><table>
+          <thead><tr><th>Versión</th><th>Guardada</th><th>Por</th><th></th></tr></thead><tbody>
+          ${vs.map(v=>`<tr><td>${v.version}</td><td>${fmtFechaHora(v.actualizado)}</td><td>${esc(v.usuario||'')}</td>
+            <td><a href="/api/estado/${encodeURIComponent(soc)}/versiones/${v.version}">Descargar</a></td></tr>`).join('')}</tbody></table></div>`
+          : '<p class="hint">Todavía no hay versiones anteriores.</p>';
+      }).catch(err=>alert(err.message));
+      break;
     case 'exportar': exportar(); break;
     case 'nuevo': abrirEdicion(null); break;
     case 'editar': abrirEdicion(el.dataset.key); break;
@@ -943,7 +1051,7 @@ document.addEventListener('click', e=>{
     case 'backup': backup(); break;
     case 'restaurar': $('#file-json').value=''; $('#file-json').click(); break;
     case 'borrar-todo':
-      if(confirm('¿Borrar TODOS los contratos y el historial de este navegador? Esta acción no se puede deshacer.') && confirm('¿Seguro? Te recomendamos descargar un respaldo antes.')){
+      if(confirm(`¿Borrar TODOS los contratos y el historial de ${socNombre()}? (La versión actual queda en «Versiones anteriores».)`) && confirm('¿Seguro? Lo ven todos los usuarios.')){
         state = estadoInicial(); guardar(); render(); toast('Datos borrados'); }
       break;
     case 'imp-cancelar': $('#dlg-import').close(); imp=null; break;
@@ -1004,9 +1112,23 @@ document.addEventListener('input', e=>{
 });
 
 if(typeof XLSX==='undefined'){
-  document.body.insertAdjacentHTML('afterbegin','<div class="alerta bad" style="margin:12px">No se encontró la librería de Excel (lib/xlsx.full.min.js). Asegurate de abrir index.html desde la carpeta completa del proyecto.</div>');
+  document.body.insertAdjacentHTML('afterbegin','<div class="alerta bad" style="margin:12px">No se encontró la librería de Excel (/static/lib/xlsx.full.min.js).</div>');
 }
-render();
+async function iniciar(){
+  try{
+    sesion = await api('/api/sesion');
+    document.body.classList.toggle('solo-lectura', !puedeEditar());
+    const u = sesion.usuario;
+    $('#usuario').innerHTML = `<span>${esc(u.nombre)}${puedeEditar()?'':' · solo lectura'}</span><a href="${esc(sesion.portal)}">Volver al portal</a>`;
+    let guardada = null; try{ guardada = localStorage.getItem(LS_SOC); }catch(e){}
+    const inicial = sesion.sociedades.some(x=>x.esquema===guardada) ? guardada : sesion.sociedades[0]?.esquema;
+    if(!inicial) throw new Error('No hay sociedades configuradas (ORACLE_ESQUEMAS).');
+    await cargarSociedad(inicial);
+  }catch(err){
+    $('#main').innerHTML = `<div class="alerta bad">No se pudo iniciar: ${esc(err.message)}</div>`;
+  }
+}
+iniciar();
 </script>
 </body>
 </html>

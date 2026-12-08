@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+data/
+*.db
+*.db-wal
+*.db-shm
+# Planillas y respaldos: tienen datos comerciales, no van al repo.
+*.xlsx
+*.xls
+*.json

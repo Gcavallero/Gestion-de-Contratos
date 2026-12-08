@@ -1,0 +1,32 @@
+services:
+  contratos:
+    build: .
+    image: rivara-contratos:local
+    container_name: contratos
+    ports:
+      # VERIFICAR antes del primer despliegue que este libre (ver README).
+      - "1013:80"
+    env_file: .env
+    environment:
+      DB_PATH: /data/contratos.db
+    volumes:
+      # Bind mount al disco de datos, nunca un volumen con nombre: esos viven
+      # en /var/lib/docker y quedan fuera del backup (contrato §7). Se monta
+      # el DIRECTORIO: SQLite crea -wal y -shm al lado del .db.
+      - /storage/contratos:/data
+    extra_hosts:
+      # Para llegar al portal (PORTAL_URL=http://host.docker.internal:1003).
+      # Sin esto, host.docker.internal no resuelve en Linux.
+      - "host.docker.internal:host-gateway"
+    # uvicorn corre como UID 10001 y escucha en el 80.
+    sysctls:
+      - net.ipv4.ip_unprivileged_port_start=0
+    restart: unless-stopped
+    healthcheck:
+      # 127.0.0.1 explicito, no localhost: con localhost se intenta ::1 primero.
+      # /salud devuelve 503 si falta configuracion o no se puede escribir la base.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/salud', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
