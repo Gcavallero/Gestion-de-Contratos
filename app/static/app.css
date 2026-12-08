@@ -433,3 +433,24 @@ details.sec table { font-size: 13px; }
 @media (prefers-reduced-motion: reduce) {
   .ic-lateral { transition: none; }
 }
+
+/* ---- Desglose de CPE por contrato ---- */
+.cpe-toggle {
+  appearance: none; border: 0; cursor: pointer;
+  padding: 3px 10px; border-radius: var(--rv-r-pill);
+  background: var(--rv-tint); color: var(--rv-verde-osc);
+  font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.cpe-toggle:hover { background: var(--rv-tint-borde); }
+.cpe-toggle.abierto { background: var(--rv-verde); color: #fff; }
+tbody tr.con-cpe td { border-bottom-color: transparent; background: var(--rv-tint); }
+tr.sub-cpe > td { padding: 0 10px 14px; background: var(--rv-tint); }
+tr.sub-cpe:hover { background: none; }
+.cpe-detalle {
+  max-width: 640px; max-height: 320px; overflow: auto;
+  background: var(--rv-surface); border-radius: var(--rv-r-md); box-shadow: var(--rv-sombra);
+}
+.cpe-detalle table { font-size: 13px; }
+.cpe-detalle th { font-size: 10.5px; }
+.cpe-detalle td, .cpe-detalle th { padding: 7px 12px; }
+.cpe-detalle tr.hit td { background: #F7EEDC; }
