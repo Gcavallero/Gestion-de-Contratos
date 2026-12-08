@@ -10,14 +10,44 @@
    colores propios son los de los tipos de contrato, que son codificación de
    datos y no marca. */
 
-/* Archivo va empaquetada, nunca desde Google Fonts: la LAN puede no tener
-   salida a internet. Si el archivo no está, cae a la tipografía del sistema. */
+/* Archivo va empaquetada en el repo, nunca desde Google Fonts: la LAN puede
+   no tener salida a internet. Son los mismos archivos que usa el portal
+   (@fontsource/archivo 5.1.0, subconjunto latin: cubre el castellano), un
+   archivo por peso. Licencia SIL OFL 1.1 en fuentes/OFL.txt. */
 @font-face {
   font-family: 'Archivo';
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 400;
   font-display: swap;
-  src: url('/static/fuentes/archivo-variable.woff2') format('woff2');
+  src: url('/static/fuentes/archivo-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/static/fuentes/archivo-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/static/fuentes/archivo-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/static/fuentes/archivo-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/static/fuentes/archivo-latin-800-normal.woff2') format('woff2');
 }
 
 :root {

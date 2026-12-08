@@ -195,16 +195,9 @@ La base visual es `app/static/rivara-ui.css`, copia sin tocar del archivo
 compartido de `Rivara-Infraestructura` (`ui/rivara-ui.css`): no se edita acá. Lo
 propio va en `app/static/app.css`, con la misma disposición que Informar CPE.
 
-La tipografía Archivo va empaquetada, nunca desde Google Fonts. Si en el
-servidor ya está la de Informar CPE, se copia (el archivo no va al repo):
-
-```bash
-mkdir -p /srv/contratos/app/static/fuentes
-cp /srv/informarcpe/app/static/fuentes/archivo-variable.woff2 /srv/contratos/app/static/fuentes/
-```
-
-Y se reconstruye con `/srv/deploy-app.sh contratos`. Sin el archivo la app
-funciona igual, con la tipografía del sistema.
+La tipografía Archivo va empaquetada en `app/static/fuentes/` (los mismos
+archivos que usa el portal, `@fontsource/archivo` 5.1.0, licencia SIL OFL), nunca
+desde Google Fonts: la LAN puede no tener salida a internet.
 
 ## Desarrollo local
 

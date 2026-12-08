@@ -11,5 +11,3 @@ data/
 *.xls
 *.json
 
-# Tipografía Archivo: se copia a mano en el servidor (ver README).
-app/static/fuentes/
