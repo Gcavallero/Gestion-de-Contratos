@@ -3,127 +3,77 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gestión de Contratos de Granos</title>
+<title>Gestión de Contratos — Rivara</title>
 <link rel="icon" href="/static/logo-rivara.png">
 <script src="/static/lib/xlsx.full.min.js"></script>
-<style>
-  :root{
-    --bg:#F4F3EC; --panel:#fff; --ink:#23301F; --muted:#66706a; --line:#dfe3dd;
-    --accent:#3c5a32; --accent-ink:#fff;
-    --riv:#1d5fa8; --ltv:#2e7d4f; --c2:#a86a12; --rev:#b83232;
-    --ok:#2e7d4f; --warn:#a86a12; --bad:#b83232;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
-  header{display:flex;align-items:center;gap:16px;padding:14px 24px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
-  header h1{font-size:18px;margin:0;font-weight:650}
-  header .sub{color:var(--muted);font-size:12px}
-  header .acciones{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-  nav.tabs{display:flex;gap:4px;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line)}
-  nav.tabs button{border:0;background:none;padding:10px 14px;font:inherit;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
-  nav.tabs button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
-  main{padding:20px 24px;max-width:1500px;margin:0 auto}
-  button.btn{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
-  button.btn:hover{border-color:#b9c0b8}
-  button.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-  button.btn.danger{color:var(--bad)}
-  button.btn:disabled{opacity:.5;cursor:default}
-  .grid{display:grid;gap:14px}
-  .cards{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
-  .card h3{margin:0 0 2px;font-size:14px;display:flex;align-items:center;gap:8px}
-  .card .meta{color:var(--muted);font-size:12px;margin-bottom:10px}
-  .kv{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-variant-numeric:tabular-nums}
-  .kv .k{color:var(--muted)}
-  .kv .v{text-align:right}
-  .bar{height:6px;background:#e9ece7;border-radius:3px;margin-top:10px;overflow:hidden}
-  .bar>span{display:block;height:100%}
-  .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
-  .badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;color:#fff;white-space:nowrap}
-  .b-RIV{background:var(--riv)} .b-LTV{background:var(--ltv)} .b-C2{background:var(--c2)} .b-REV{background:var(--rev)}
-  .pill{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
-  .pill.fin{color:var(--muted)} .pill.act{color:var(--ok);border-color:#bcd8c5}
-  .pill.venc{color:var(--bad);border-color:#e7c1c1} .pill.prox{color:var(--warn);border-color:#ead6b4}
-  h2{font-size:15px;margin:24px 0 10px}
-  table{border-collapse:collapse;width:100%;background:var(--panel)}
-  th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-  th{font-weight:600;font-size:12px;color:var(--muted);background:#fafbf9;position:sticky;top:0;z-index:1;white-space:nowrap}
-  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .tablewrap td{white-space:nowrap}
-  tfoot td{font-weight:600;background:#fafbf9}
-  .tablewrap{border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:70vh;background:var(--panel)}
-  tbody tr.clic{cursor:pointer} tbody tr.clic:hover{background:#f6f8f4}
-  th.sort{cursor:pointer} th.sort:hover{color:var(--ink)}
-  .filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
-  .chip{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:5px 12px;cursor:pointer;font:inherit}
-  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-  select,input[type=text],input[type=number],input[type=date],input[type=search],textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
-  .muted{color:var(--muted)}
-  .alerta{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:6px;padding:10px 14px;margin-bottom:8px}
-  .alerta.bad{border-left-color:var(--bad)}
-  .alerta a{cursor:pointer;color:var(--riv);text-decoration:underline;margin-right:6px}
-  .vacio{background:var(--panel);border:1px dashed #c8cec6;border-radius:8px;padding:40px;text-align:center;color:var(--muted)}
-  dialog{border:1px solid var(--line);border-radius:10px;padding:0;max-width:min(1100px,96vw);width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
-  dialog::backdrop{background:rgba(20,25,22,.45)}
-  .dlg-h{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
-  .dlg-h h3{margin:0;font-size:16px}
-  .dlg-b{padding:16px 18px;max-height:70vh;overflow:auto}
-  .dlg-f{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-  .mapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px 18px}
-  .mapgrid label{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:8px}
-  .mapgrid select{width:100%}
-  .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 16px}
-  .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
-  .form label input,.form label select,.form label textarea{color:var(--ink);font-size:14px}
-  .form .full{grid-column:1/-1}
-  .resumen-imp{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-  .resumen-imp .pill{font-size:13px;padding:3px 10px}
-  details.sec{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;background:var(--panel)}
-  details.sec>summary{padding:9px 12px;cursor:pointer;font-weight:600}
-  details.sec>div{padding:0 12px 12px}
-  details.sec table{font-size:13px}
-  .chg{font-size:12px}
-  .chg b{font-weight:600}
-  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:99}
-  .toast.on{opacity:1}
-  .log{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
-  .log summary{padding:10px 14px;cursor:pointer}
-  .log ul{margin:0;padding:0 14px 12px 34px;font-size:13px}
-  .twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:20px}
-  .hint{font-size:12px;color:var(--muted)}
-  header .logo{height:38px;width:auto}
-  .sociedades{display:flex;gap:4px;background:#EDF1E5;border:1px solid #D3DCC6;border-radius:999px;padding:3px}
-  .sociedades button{border:0;background:none;font:inherit;padding:5px 14px;border-radius:999px;cursor:pointer;color:var(--ink)}
-  .sociedades button.on{background:var(--accent);color:#fff;font-weight:600}
-  .usuario{font-size:12px;color:var(--muted);display:flex;flex-direction:column;align-items:flex-end}
-  .usuario a{color:var(--accent)}
-  body.solo-lectura .ed{display:none !important}
-  .estado-guardado{font-size:12px;color:var(--muted)}
-</style>
+<meta name="theme-color" content="#3c5a32">
+<link rel="stylesheet" href="/static/rivara-ui.css">
+<link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<header>
-  <img class="logo" src="/static/logo-rivara.png" alt="Rivara">
-  <div>
-    <h1>Gestión de Contratos de Granos</h1>
-    <div class="sub" id="sub">Contratos de venta · <span class="estado-guardado" id="estado-guardado"></span></div>
+<div class="ic" id="ic">
+  <button type="button" class="ic-velo" id="velo" aria-label="Cerrar menú" hidden></button>
+
+  <div class="ic-arriba">
+    <header class="ic-barra">
+      <button type="button" class="ic-hamburguesa" id="abrir-menu" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-lateral">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </button>
+      <span class="rv-chip rv-chip--tint" id="chip-erp">ERP · contratos de venta</span>
+      <div class="ic-barra-acciones">
+        <button class="btn pri ed" data-act="erp">🔄 Actualizar desde el ERP</button>
+        <button class="btn ed" data-act="cargar-xlsx">📥 Cargar Excel</button>
+        <button class="btn" data-act="exportar">📤 Exportar Excel</button>
+        <button class="btn ed" data-act="nuevo">＋ Nuevo contrato</button>
+      </div>
+    </header>
+
+    <section class="rv-hero ic-hero">
+      <span class="ic-hero-logo"><img src="/static/logo-rivara.png" alt="Rivara"></span>
+      <span class="ic-hero-texto">
+        <strong>Gestión de Contratos</strong>
+        <small id="hero-sub">Contratos de venta de granos y kilos pendientes de entregar.</small>
+      </span>
+      <span class="ic-hero-cifras" id="hero-cifras"></span>
+    </section>
+
+    <div class="ic-encabezado-pagina">
+      <nav class="ic-solapas" id="sociedades" aria-label="Sociedad"></nav>
+      <span class="ic-guardado" id="estado-guardado"></span>
+    </div>
   </div>
-  <div class="sociedades" id="sociedades"></div>
-  <div class="acciones">
-    <button class="btn pri ed" data-act="erp">🔄 Actualizar desde el ERP</button>
-    <button class="btn ed" data-act="cargar-xlsx">📥 Cargar Excel</button>
-    <button class="btn" data-act="exportar">📤 Exportar Excel</button>
-    <button class="btn ed" data-act="nuevo">＋ Nuevo contrato</button>
+
+  <div class="ic-fila">
+    <aside class="ic-lateral" id="menu-lateral">
+      <button type="button" class="ic-cerrar-menu" id="cerrar-menu" aria-label="Cerrar menú">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+
+      <div class="rv-card ic-marca">
+        <span class="rv-disco rv-disco--sm" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></svg>
+        </span>
+        <span class="ic-marca-texto"><strong id="usuario-nombre">…</strong><small id="usuario-rol">Contratos</small></span>
+      </div>
+
+      <nav class="rv-nav" aria-label="Secciones">
+        <button type="button" class="rv-nav-item" data-tab="resumen"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg><span class="ic-nav-label">Resumen</span></button>
+        <button type="button" class="rv-nav-item" data-tab="contratos"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg><span class="ic-nav-label">Contratos</span><span class="rv-nav-conteo" id="conteo-activos"></span></button>
+        <button type="button" class="rv-nav-item" data-tab="historial"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg><span class="ic-nav-label">Historial</span></button>
+        <button type="button" class="rv-nav-item" data-tab="config"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg><span class="ic-nav-label">Configuración y respaldo</span></button>
+      </nav>
+
+      <div class="rv-card ic-lateral-pie">
+        <span class="ic-pie-titulo"><img src="/static/logo-rivara.png" alt="" width="22" height="22">Rivara · Contratos</span>
+        <a class="rv-btn rv-btn--secundario" id="volver-portal" href="/">Volver al portal</a>
+      </div>
+    </aside>
+
+    <div class="ic-principal">
+      <main id="main"></main>
+    </div>
   </div>
-  <div class="usuario" id="usuario"></div>
-</header>
-<nav class="tabs">
-  <button data-tab="resumen">Resumen</button>
-  <button data-tab="contratos">Contratos</button>
-  <button data-tab="historial">Historial</button>
-  <button data-tab="config">Configuración y respaldo</button>
-</nav>
-<main id="main"></main>
+</div>
 
 <dialog id="dlg-import"></dialog>
 <dialog id="dlg-edit"></dialog>
@@ -355,8 +305,29 @@ function guardar(){
   });
   return cola;
 }
+function pintarCifras(){
+  const act = activos(), T = totales(act);
+  $('#hero-sub').textContent = `${socNombre()} · contratos de venta de granos y kilos pendientes de entregar.`;
+  $('#hero-cifras').innerHTML = `
+    <span><strong>${act.length}</strong><small>Contratos activos</small></span>
+    <span><strong>${fmtKg(T.kp)}</strong><small>Kg a entregar</small></span>
+    <span><strong>${T.kc>0?fmtPct(T.ke/T.kc):'—'}</strong><small>Entregado</small></span>`;
+  $('#conteo-activos').textContent = act.length || '';
+}
+/* Menú lateral en pantallas chicas (como Informar CPE): se abre con el botón y
+   se cierra con el velo, la X, Escape o al elegir una sección. */
+function menuLateral(abierto){
+  $('#ic').classList.toggle('ic--menu-abierto', abierto);
+  $('#velo').hidden = !abierto;
+  $('#abrir-menu').setAttribute('aria-expanded', String(abierto));
+  document.body.style.overflow = abierto ? 'hidden' : '';
+}
+$('#abrir-menu').addEventListener('click', ()=>menuLateral(true));
+$('#velo').addEventListener('click', ()=>menuLateral(false));
+$('#cerrar-menu').addEventListener('click', ()=>menuLateral(false));
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && $('#ic').classList.contains('ic--menu-abierto')) menuLateral(false); });
 function pintarSociedades(){
-  $('#sociedades').innerHTML = (sesion?.sociedades||[]).map(x=>`<button data-act="soc" data-esq="${esc(x.esquema)}" class="${x.esquema===soc?'on':''}">${esc(x.nombre)}</button>`).join('');
+  $('#sociedades').innerHTML = (sesion?.sociedades||[]).map(x=>`<button data-act="soc" data-esq="${esc(x.esquema)}" class="ic-solapa ${x.esquema===soc?'ic-solapa--activa':''}" ${x.esquema===soc?'aria-current="page"':''}>${esc(x.nombre)}</button>`).join('');
   document.title = `Contratos · ${socNombre()} — Rivara`;
 }
 const lista = () => Object.values(state.contracts);
@@ -367,7 +338,8 @@ const activos = () => lista().filter(c => c.estado!=='Finalizado');
    ========================================================================= */
 const ui = {tab:'resumen', fTipo:'ALL', fEstado:'Activo', fGrano:'', fEmpresa:'', fCosecha:'', q:'', sort:{k:'nro',dir:1}};
 function render(){
-  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab===ui.tab));
+  document.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab===ui.tab; b.classList.toggle('rv-nav-item--activo', on); on ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'); });
+  pintarCifras();
   const main = $('#main');
   if(ui.tab==='resumen') main.innerHTML = vistaResumen();
   else if(ui.tab==='contratos') main.innerHTML = vistaContratos();
@@ -384,7 +356,7 @@ function totales(arr){
 }
 function vistaResumen(){
   if(!lista().length) return `<div class="vacio">
-      <p style="font-size:16px;color:var(--ink)">Todavía no hay contratos cargados para <b>${esc(socNombre())}</b>.</p>
+      <p style="font-size:16px;color:var(--rv-texto)">Todavía no hay contratos cargados para <b>${esc(socNombre())}</b>.</p>
       <p>Usá <b>🔄 Actualizar desde el ERP</b> para traer los contratos de venta pendientes,
       o <b>📥 Cargar Excel</b> para importar primero tu planilla de gestión actual (con condición, empresa y observaciones).<br>
       Los contratos se clasifican solos por condición, empresa y numeración.</p>
@@ -1024,8 +996,8 @@ function restaurar(file){
    Eventos
    ========================================================================= */
 document.addEventListener('click', e=>{
-  const tab = e.target.closest('nav.tabs button');
-  if(tab){ ui.tab = tab.dataset.tab; render(); return; }
+  const tab = e.target.closest('[data-tab]');
+  if(tab){ ui.tab = tab.dataset.tab; menuLateral(false); render(); return; }
   const el = e.target.closest('[data-act]'); if(!el) return;
   const act = el.dataset.act;
   if(el.tagName==='A') e.preventDefault();
@@ -1119,7 +1091,9 @@ async function iniciar(){
     sesion = await api('/api/sesion');
     document.body.classList.toggle('solo-lectura', !puedeEditar());
     const u = sesion.usuario;
-    $('#usuario').innerHTML = `<span>${esc(u.nombre)}${puedeEditar()?'':' · solo lectura'}</span><a href="${esc(sesion.portal)}">Volver al portal</a>`;
+    $('#usuario-nombre').textContent = u.nombre || u.email || 'Rivara';
+    $('#usuario-rol').textContent = `${u.esAdmin?'Administrador':puedeEditar()?'Editor':'Solo lectura'} · Contratos`;
+    $('#volver-portal').href = sesion.portal;
     let guardada = null; try{ guardada = localStorage.getItem(LS_SOC); }catch(e){}
     const inicial = sesion.sociedades.some(x=>x.esquema===guardada) ? guardada : sesion.sociedades[0]?.esquema;
     if(!inicial) throw new Error('No hay sociedades configuradas (ORACLE_ESQUEMAS).');

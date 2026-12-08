@@ -189,6 +189,23 @@ Agregar la fila del puerto en el §1 del contrato de despliegue
 
 Para actualizar: `/srv/deploy-app.sh contratos`.
 
+### Estética del portal
+
+La base visual es `app/static/rivara-ui.css`, copia sin tocar del archivo
+compartido de `Rivara-Infraestructura` (`ui/rivara-ui.css`): no se edita acá. Lo
+propio va en `app/static/app.css`, con la misma disposición que Informar CPE.
+
+La tipografía Archivo va empaquetada, nunca desde Google Fonts. Si en el
+servidor ya está la de Informar CPE, se copia (el archivo no va al repo):
+
+```bash
+mkdir -p /srv/contratos/app/static/fuentes
+cp /srv/informarcpe/app/static/fuentes/archivo-variable.woff2 /srv/contratos/app/static/fuentes/
+```
+
+Y se reconstruye con `/srv/deploy-app.sh contratos`. Sin el archivo la app
+funciona igual, con la tipografía del sistema.
+
 ## Desarrollo local
 
 ```bash
@@ -211,5 +228,7 @@ app/
   estado.py                SQLite con versiones
   config.py                todo lo que se lee del .env
   static/index.html        la planilla (front)
+  static/rivara-ui.css     base visual compartida (no editar acá)
+  static/app.css           disposición propia, como Informar CPE
   static/lib/xlsx.full.min.js   SheetJS (Apache 2.0)
 ```
