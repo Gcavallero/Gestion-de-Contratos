@@ -459,3 +459,43 @@ details.sec table { font-size: 13px; }
   background: rgba(255,255,255,0.18); color: #fff; font: inherit; font-size: 12px; line-height: 1;
 }
 .filtro-activo button:hover { background: rgba(255,255,255,0.32); }
+
+/* ---- Ficha del contrato (datos del ERP, solo lectura y compacta) ---- */
+.dlg-compacto { padding-top: 14px; }
+.dlg-compacto h2.sub { font-size: 14px; margin: 14px 0 8px; }
+.ficha {
+  display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 14px;
+  padding: 12px 14px; background: var(--rv-bg); border-radius: var(--rv-r-md);
+}
+.ficha-kg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; align-content: start; }
+.ficha-kg small, .ficha-datos dt {
+  display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--rv-texto-4);
+}
+.ficha-kg strong { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ficha-kg .bar { margin-top: 2px; background: var(--rv-surface); }
+.ficha-kg .ancho, .ficha-datos .ancho { grid-column: span 2; }
+.ficha-datos {
+  margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; align-content: start;
+}
+.ficha-datos dd { margin: 1px 0 0; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.form-planilla { margin-top: 12px; grid-template-columns: 170px 190px 140px minmax(220px, 1fr); gap: 10px 12px; }
+.form-planilla .full { grid-column: auto; }
+.form-planilla input, .form-planilla select, .form-planilla textarea { padding: 7px 10px; }
+.form-planilla textarea { resize: vertical; min-height: 36px; }
+.dlg-compacto .cpe-detalle { max-width: none; max-height: 240px; }
+details.historial { margin-top: 12px; font-size: 13px; }
+details.historial summary { cursor: pointer; font-weight: 700; color: var(--rv-texto-3); }
+details.historial ul { margin: 8px 0 0; padding-left: 20px; }
+select:disabled, input:disabled, textarea:disabled { background: var(--rv-bg); color: var(--rv-texto); opacity: 1; }
+
+@media (max-width: 860px) {
+  .ficha { grid-template-columns: 1fr; }
+  .ficha-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-planilla { grid-template-columns: 1fr 1fr; }
+  .form-planilla .full { grid-column: 1 / -1; }
+}
+
+/* Aviso al editar datos del ERP desde el botón "Editar datos" */
+.aviso-edicion { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px;
+  background: color-mix(in srgb, #e0a800 14%, transparent); color: var(--rv-texto-2, inherit); }

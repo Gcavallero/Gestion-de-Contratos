@@ -843,36 +843,61 @@ function pasoRevision(){
 /* =========================================================================
    Alta / edición manual
    ========================================================================= */
-let editKey = null;
+let editKey = null, editCompleto = false;
 const CAMPOS_FORM = ['fecha','grano','corredor','ctoExterno','destino','locDestino','kgContratados','kgEntregados','entrega','cosecha','precio','observaciones'];
-function abrirEdicion(key){
-  editKey = key;
+// Lo que el ERP no trae y se completa en la planilla. Lo demás de un contrato del ERP es de solo lectura.
+const CAMPOS_PLANILLA = ['precio','observaciones'];
+const esErp = c => Array.isArray(c?.cpes);
+/* Ficha compacta de solo lectura con los datos que vienen del ERP */
+function fichaContrato(c){
+  const p = pct(c), dato = (l,v,ancho) => `<div class="${ancho?'ancho':''}"><dt>${l}</dt><dd>${(v===''||v==null)?'<span class="muted">—</span>':esc(v)}</dd></div>`;
+  return `<div class="ficha">
+    <div class="ficha-kg">
+      <div><small>KG contratados</small><strong>${fmtKg(c.kgContratados)}</strong></div>
+      <div><small>Entregado</small><strong>${fmtKg(c.kgEntregados)||'0'}</strong></div>
+      <div><small>Resto</small><strong>${fmtKg(resto(c))}</strong></div>
+      <div><small>Entregado</small><strong>${isNaN(p)?'—':fmtPct(p)}</strong></div>
+      <div class="bar ancho"><span style="width:${Math.min(100,(p||0)*100)}%;background:var(--${tipoDe(c).toLowerCase()})"></span></div>
+    </div>
+    <dl class="ficha-datos">
+      ${dato('Fecha', fmtFecha(c.fecha))}${dato('Especie', c.grano)}${dato('Cosecha', c.cosecha)}${dato('Entrega', c.entrega)}
+      ${dato('Corredor', c.corredor, true)}${dato('CTO corredor', c.ctoExterno)}${dato('Moneda', c.moneda)}
+      ${dato('Destino (comprador)', c.destino, true)}${dato('Loc. destino', c.locDestino, true)}
+      ${dato('Procedencia', c.procedencia, true)}
+    </dl></div>`;
+}
+function abrirEdicion(key, completo=false){
+  editKey = key; editCompleto = completo;
   const c = key ? state.contracts[key] : {nroTxt:'', condicion:null, empresa:'', estado:'Activo', kgContratados:0, kgEntregados:0, historial:[]};
+  const erp = !!key && esErp(c) && !completo;
+  const ro = puedeEditar() ? '' : 'disabled';
   const campo = k => { const f=FIELD[k]; let v=c[k]??'';
-    if(k==='observaciones') return `<label class="full">${f.label}<textarea name="${k}" rows="2">${esc(v)}</textarea></label>`;
+    if(k==='observaciones') return `<label class="full">${f.label}<textarea name="${k}" rows="${erp?1:2}" ${ro}>${esc(v)}</textarea></label>`;
     const type = f.type==='date' ? 'date' : f.type==='num' ? 'number' : 'text';
-    return `<label>${f.label}<input type="${type}" ${f.type==='num'?'step="any"':''} name="${k}" value="${esc(v)}"></label>`; };
+    return `<label>${f.label}<input type="${type}" ${f.type==='num'?'step="any"':''} name="${k}" value="${esc(v)}" ${ro}></label>`; };
   const t = key ? tipoDe(c) : null;
   $('#dlg-edit').innerHTML = `
   <form method="dialog" id="form-edit">
   <div class="dlg-h"><h3>${key?`Contrato ${esc(c.nroTxt)}`:'Nuevo contrato'}</h3>${t?`<span class="badge b-${t}">${TIPOS[t].label}</span>${inconsistente(c)?' <span class="pill prox">⚠️ numeración no coincide con condición/empresa</span>':''}`:''}
     ${key?(c.estado==='Finalizado'?`<span class="pill fin">Cumplido ${fmtFecha(c.fechaFin)} · ${esc(c.motivoFin||'')}</span>`:'<span class="pill act">Activo</span>'):''}</div>
-  <div class="dlg-b">
-    <div class="form">
-      <label>Cto. interno (N°) *<input type="text" name="nroTxt" value="${esc(c.nroTxt)}" ${key?'readonly':''} required></label>
-      <label>Condición<select name="condicion">${[['','(según numeración)'],['1','Condición 1'],['2','Condición 2']].map(([v,l])=>`<option value="${v}" ${String(c.condicion||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
-      <label>Empresa<select name="empresa">${['','Rivara','LTV'].map(k=>`<option value="${k}" ${(c.empresa||'')===k?'selected':''}>${k?empresaLabel(k):'(según numeración)'}</option>`).join('')}</select></label>
-      ${CAMPOS_FORM.map(campo).join('')}
+  <div class="dlg-b ${erp?'dlg-compacto':''}">
+    ${erp ? fichaContrato(c) : ''}
+    ${completo ? '<p class="hint aviso-edicion">✏️ Editando datos que vienen del ERP. El cambio queda solo en esta app (el ERP no se toca) y la próxima «Actualizar desde el ERP» lo va a proponer de nuevo con el valor del ERP.</p>' : ''}
+    <div class="form ${erp?'form-planilla':''}">
+      ${erp ? '' : `<label>Cto. interno (N°) *<input type="text" name="nroTxt" value="${esc(c.nroTxt)}" ${key?'readonly':''} required></label>`}
+      <label>Condición<select name="condicion" ${ro}>${[['','(según numeración)'],['1','Condición 1'],['2','Condición 2']].map(([v,l])=>`<option value="${v}" ${String(c.condicion||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label>Empresa<select name="empresa" ${ro}>${['','Rivara','LTV'].map(k=>`<option value="${k}" ${(c.empresa||'')===k?'selected':''}>${k?empresaLabel(k):'(según numeración)'}</option>`).join('')}</select></label>
+      ${(erp ? CAMPOS_PLANILLA : CAMPOS_FORM).map(campo).join('')}
     </div>
-    ${key && (c.procedencia||c.moneda) ? `<p class="hint">ERP · Procedencia: ${esc(c.procedencia||'—')} · Moneda: ${esc(c.moneda||'—')}</p>`:''}
-    ${key ? `<h2>Cartas de porte (ERP) · ${nCpe(c)}</h2>${nCpe(c) ? tablaCpes(c, /^\d{4,}$/.test(ui.q.trim()) ? ui.q.trim() : '')
+    ${key ? `<h2 class="sub">Cartas de porte (ERP) · ${nCpe(c)}</h2>${nCpe(c) ? tablaCpes(c, /^\d{4,}$/.test(ui.q.trim()) ? ui.q.trim() : '')
       : '<p class="hint">Todavía no hay CPE aplicadas a este contrato (o no se actualizó desde el ERP).</p>'}`:''}
-    ${key && c.historial?.length ? `<h2>Historial del contrato</h2><ul class="chg">${[...c.historial].reverse().map(h=>`<li><b>${fmtFechaHora(h.ts)}</b> — ${esc(h.txt)}</li>`).join('')}</ul>`:''}
+    ${key && c.historial?.length ? `<details class="historial"><summary>Historial del contrato (${c.historial.length})</summary><ul class="chg">${[...c.historial].reverse().map(h=>`<li><b>${fmtFechaHora(h.ts)}</b> — ${esc(h.txt)}</li>`).join('')}</ul></details>`:''}
   </div>
   <div class="dlg-f">
     ${key?`<button type="button" class="btn danger ed" data-act="ed-eliminar" style="margin-right:auto">Eliminar</button>
+      ${erp?'<button type="button" class="btn ed" data-act="ed-completo">✏️ Editar datos</button>':''}
       <button type="button" class="btn ed" data-act="ed-estado">${c.estado==='Finalizado'?'Reactivar':'Marcar cumplido'}</button>`:''}
-    <button type="button" class="btn" data-act="ed-cerrar">Cancelar</button>
+    <button type="button" class="btn" data-act="ed-cerrar">${puedeEditar()?'Cancelar':'Cerrar'}</button>
     <button type="submit" class="btn pri ed">Guardar</button>
   </div></form>`;
   $('#dlg-edit').showModal();
@@ -895,7 +920,7 @@ function guardarEdicion(form){
     state.log.unshift({ts, archivo:'Carga manual', nuevos:1, cambios:0, finalizados:0, detalle:[`Alta manual contrato ${raw}`]});
   } else {
     c = state.contracts[editKey]; const cambios = [];
-    for(const k of CAMPOS_FORM){ const v=leer(k); if(!iguales(c[k],v,FIELD[k].type)) cambios.push({k,de:c[k],a:v}); }
+    for(const k of (esErp(c) && !editCompleto ? CAMPOS_PLANILLA : CAMPOS_FORM)){ const v=leer(k); if(!iguales(c[k],v,FIELD[k].type)) cambios.push({k,de:c[k],a:v}); }
     if((c.condicion||null)!==cond) cambios.push({k:'condicion',de:c.condicion,a:cond});
     if((c.empresa||'')!==emp) cambios.push({k:'empresa',de:c.empresa,a:emp});
     if(!cambios.length) return true;
@@ -1062,6 +1087,7 @@ document.addEventListener('click', e=>{
     case 'imp-volver': pasoMapeo(); break;
     case 'imp-aplicar': aplicarImportacion(); break;
     case 'ed-cerrar': $('#dlg-edit').close(); break;
+    case 'ed-completo': if(puedeEditar()) abrirEdicion(editKey, true); break;
     case 'ed-estado': {
       const c = state.contracts[editKey], ts = ahora();
       if(c.estado==='Finalizado'){
