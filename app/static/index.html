@@ -336,8 +336,7 @@ const activos = () => lista().filter(c => c.estado!=='Finalizado');
 /* =========================================================================
    Navegación y render
    ========================================================================= */
-const abiertos = new Set();   // contratos con las CPE desplegadas
-const ui = {tab:'resumen', fTipo:'ALL', fEstado:'Activo', fGrano:'', fEmpresa:'', fCosecha:'', q:'', sort:{k:'nro',dir:1}};
+const ui = {tab:'resumen', fRevisar:'', fTipo:'ALL', fEstado:'Activo', fGrano:'', fEmpresa:'', fCosecha:'', q:'', sort:{k:'nro',dir:1}};
 function render(){
   document.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab===ui.tab; b.classList.toggle('rv-nav-item--activo', on); on ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'); });
   pintarCifras();
@@ -347,7 +346,7 @@ function render(){
   else if(ui.tab==='historial') main.innerHTML = vistaHistorial();
   else main.innerHTML = vistaConfig();
 }
-function irAContratos(filtros){ Object.assign(ui, {fTipo:'ALL', fEstado:'Activo', fGrano:'', fEmpresa:'', fCosecha:'', q:''}, filtros||{}); ui.tab='contratos'; render(); }
+function irAContratos(filtros){ Object.assign(ui, {fTipo:'ALL', fEstado:'Activo', fGrano:'', fEmpresa:'', fCosecha:'', q:'', fRevisar:''}, filtros||{}); ui.tab='contratos'; render(); }
 
 /* ---------- Resumen ---------- */
 function totales(arr){
@@ -392,19 +391,13 @@ function vistaResumen(){
   }
   html += '</div>';
 
-  // Alertas
-  const links = arr => arr.slice(0,40).map(c=>`<a data-act="editar" data-key="${esc(c.key)}">${esc(c.nroTxt)}</a>`).join('') + (arr.length>40?` … y ${arr.length-40} más`:'');
-  const rev = act.filter(c=>tipoDe(c)==='REV');
-  const sinEmp = act.filter(c=>tipoDe(c)==='C2' && !c.empresa);
-  const incons = act.filter(inconsistente);
-  const completos = act.filter(c=>c.kgContratados>0 && (c.kgEntregados||0) >= c.kgContratados);
-  const sinEnt = act.filter(c=>!(c.kgEntregados>0));
+  // Alertas: solo la cantidad; el enlace lleva a Contratos con ese filtro
   let al = '';
-  if(rev.length) al += `<div class="alerta bad"><b>${rev.length} contrato(s) sin condición/empresa que permitan clasificarlos:</b> ${links(rev)}</div>`;
-  if(sinEmp.length) al += `<div class="alerta"><b>${sinEmp.length} contrato(s) de Condición 2 sin empresa (Rivara o Tranquera Verde):</b> ${links(sinEmp)}</div>`;
-  if(incons.length) al += `<div class="alerta"><b>${incons.length} contrato(s) cuya numeración no coincide con su condición/empresa</b> (verificar que estén bien cargados): ${links(incons)}</div>`;
-  if(completos.length) al += `<div class="alerta"><b>${completos.length} contrato(s) activos con todo entregado</b> — ¿marcarlos como cumplidos?: ${links(completos)}</div>`;
-  if(sinEnt.length) al += `<div class="alerta" style="border-left-color:var(--line)"><b>${sinEnt.length} contrato(s) activos todavía sin entregas:</b> ${links(sinEnt)}</div>`;
+  for(const [k,R] of Object.entries(REVISAR)){
+    const n = act.filter(R.f).length; if(!n) continue;
+    al += `<div class="alerta ${R.clase||''}"><span><b>${n} contrato(s)</b> ${R.texto}</span>
+      <a data-act="ver-revisar" data-rev="${k}">Ver contratos →</a></div>`;
+  }
   if(al) html += `<h2>Para revisar</h2>${al}`;
 
   // Por empresa
@@ -435,10 +428,15 @@ function vistaResumen(){
 
 /* ---------- Contratos ---------- */
 const nCpe = c => (c.cpes||[]).length;
+/* Filtros de "Para revisar" (Resumen → Contratos). Se aplican sobre los activos. */
+const REVISAR = {
+  rev:       {texto:'sin condición/empresa que permitan clasificarlos', corto:'Sin clasificar', clase:'bad', f:c=>tipoDe(c)==='REV'},
+  sinEmp:    {texto:'de Condición 2 sin empresa (Rivara o Tranquera Verde)', corto:'Condición 2 sin empresa', f:c=>tipoDe(c)==='C2' && !c.empresa},
+  incons:    {texto:'cuya numeración no coincide con su condición/empresa', corto:'Numeración no coincide', f:c=>inconsistente(c)},
+  completos: {texto:'activos con todo entregado — ¿marcarlos como cumplidos?', corto:'Todo entregado', f:c=>c.kgContratados>0 && (c.kgEntregados||0) >= c.kgContratados},
+  sinEnt:    {texto:'activos todavía sin entregas', corto:'Sin entregas', clase:'neutra', f:c=>!(c.kgEntregados>0)},
+};
 const COLS = [
-  {k:'cpes', l:'CPE', n:true, v:nCpe, h:c=> nCpe(c)
-      ? `<button type="button" class="cpe-toggle ${abiertos.has(c.key)?'abierto':''}" data-act="cpe" data-key="${esc(c.key)}" aria-expanded="${abiertos.has(c.key)}" title="Ver las cartas de porte">${abiertos.has(c.key)?'▾':'▸'} ${nCpe(c)}</button>`
-      : '<span class="muted">—</span>'},
   {k:'nro', l:'Cto. int.', n:true, v:c=>c.nro, h:c=>`<b>${esc(c.nroTxt)}</b>`},
   {k:'tipo', l:'Tipo', v:c=>ORDEN_TIPOS.indexOf(tipoDe(c)), h:c=>`<span class="badge b-${tipoDe(c)}">${TIPOS[tipoDe(c)].short}</span>${inconsistente(c)?' <span title="La numeración no coincide con la condición/empresa">⚠️</span>':''}`},
   {k:'empresa', l:'Empresa', v:c=>empresaLabel(empresaDe(c)), h:c=>{ const n=empresaDe(c); return n?esc(empresaLabel(n)):'<span style="color:var(--bad)">Sin asignar</span>'; }},
@@ -462,6 +460,7 @@ function contratosFiltrados(){
   const q = norm(ui.q);
   let arr = lista().filter(c=>{
     if(ui.fEstado && (ui.fEstado==='Finalizado') !== (c.estado==='Finalizado')) return false;
+    if(ui.fRevisar && !REVISAR[ui.fRevisar]?.f(c)) return false;
     if(ui.fTipo!=='ALL' && tipoDe(c)!==ui.fTipo) return false;
     if(ui.fGrano && (c.grano||'')!==ui.fGrano) return false;
     if(ui.fCosecha && (c.cosecha||'')!==ui.fCosecha) return false;
@@ -485,42 +484,38 @@ function vistaContratos(){
   const arr = contratosFiltrados();
   const T = totales(arr), R = arr.reduce((s,c)=>s+resto(c),0);
   const MAX = 1500, vis = arr.slice(0,MAX);
-  // Buscando un CTG, el contrato que lo tiene se despliega solo y la CPE queda resaltada.
-  const qCtg = /^\d{4,}$/.test(ui.q.trim()) ? ui.q.trim() : '';
-  const desplegado = c => abiertos.has(c.key) || (qCtg && (c.cpes||[]).some(x=>String(x.cpe).includes(qCtg)));
-  const filas = vis.map(c=>`<tr class="clic ${desplegado(c)?'con-cpe':''}" data-act="editar" data-key="${esc(c.key)}">${COLS.map(col=>`<td class="${col.n?'n':''}">${col.h?col.h(c):esc(c[col.k]??'')}</td>`).join('')}</tr>`
-    + (desplegado(c) && nCpe(c) ? filaCpes(c, qCtg) : '')).join('');
-  const conCpe = vis.filter(c=>nCpe(c)), todosAbiertos = conCpe.length && conCpe.every(c=>abiertos.has(c.key));
+  const filas = vis.map(c=>`<tr class="clic" data-act="editar" data-key="${esc(c.key)}">${COLS.map(col=>`<td class="${col.n?'n':''}">${col.h?col.h(c):esc(c[col.k]??'')}</td>`).join('')}</tr>`).join('');
   const arrow = k => ui.sort.k===k ? (ui.sort.dir>0?' ▲':' ▼') : '';
-  return `<div class="filtros">${chips}</div>
+  const chipRev = ui.fRevisar ? `<div class="filtros"><span class="filtro-activo">Para revisar: <b>${REVISAR[ui.fRevisar].corto}</b>
+      <button type="button" data-act="quitar-revisar" aria-label="Quitar filtro">✕</button></span></div>` : '';
+  return `${chipRev}<div class="filtros">${chips}</div>
   <div class="filtros">
     <select data-ui="fEstado"><option value="Activo" ${ui.fEstado==='Activo'?'selected':''}>Activos</option><option value="Finalizado" ${ui.fEstado==='Finalizado'?'selected':''}>Cumplidos</option><option value="" ${ui.fEstado===''?'selected':''}>Activos y cumplidos</option></select>
     <select data-ui="fEmpresa"><option value="">Todas las empresas</option>${['Rivara','LTV','-'].map(k=>`<option value="${k}" ${ui.fEmpresa===k?'selected':''}>${empresaLabel(k==='-'?'':k)}</option>`).join('')}</select>
     <select data-ui="fGrano"><option value="">Todas las especies</option>${granos.map(g=>`<option ${ui.fGrano===g?'selected':''}>${esc(g)}</option>`).join('')}</select>
     <select data-ui="fCosecha"><option value="">Todas las cosechas</option>${cosechas.map(g=>`<option ${ui.fCosecha===g?'selected':''}>${esc(g)}</option>`).join('')}</select>
     <input type="search" data-ui="q" placeholder="Buscar n°, CTG, corredor, CTO, destino…" value="${esc(ui.q)}" style="min-width:250px">
-    <span class="muted">${arr.length} contrato(s) · ${arr.reduce((s,c)=>s+nCpe(c),0)} CPE</span>
-    ${conCpe.length?`<button class="btn" data-act="cpe-todos" data-abrir="${todosAbiertos?'0':'1'}" style="margin-left:auto">${todosAbiertos?'▴ Plegar CPE':'▾ Desplegar CPE'}</button>`:''}
+    <span class="muted">${arr.length} contrato(s)</span>
   </div>
   ${arr.length?`<div class="tablewrap"><table>
     <thead><tr>${COLS.map(c=>`<th class="sort ${c.n?'n':''}" data-act="sort" data-k="${c.k}">${c.l}${arrow(c.k)}</th>`).join('')}</tr></thead>
     <tbody>${filas}</tbody>
     <tfoot><tr><td colspan="${TOTAL_COLSPAN}">Total (${T.n})</td><td class="n">${fmtKg(T.kc)}</td><td class="n">${fmtKg(T.ke)}</td><td class="n">${fmtKg(R)}</td><td class="n">${T.kc?fmtPct(T.ke/T.kc):''}</td><td colspan="${COLS.length-TOTAL_COLSPAN-4}"></td></tr></tfoot>
   </table></div>${arr.length>MAX?`<p class="hint">Se muestran los primeros ${MAX}. Usá los filtros para acotar.</p>`:''}`:'<div class="vacio">No hay contratos con estos filtros.</div>'}
-  <p class="hint">Hacé clic en un contrato para verlo, editarlo o marcarlo como cumplido. Con <b>▸</b> en la columna CPE se despliegan sus cartas de porte; buscando un CTG se abre solo el contrato que lo tiene. Hacé clic en un encabezado para ordenar.</p>`;
+  <p class="hint">Hacé clic en un contrato para verlo, editarlo o marcarlo como cumplido. Adentro de cada contrato están sus CPE; buscando un CTG queda solo el contrato que lo tiene. Hacé clic en un encabezado para ordenar.</p>`;
 }
-/* Desglose de las CPE de un contrato (lo que trae el ERP: CTG y kilos netos aplicados) */
-function filaCpes(c, resaltar){
+/* CPE de un contrato (lo que trae el ERP: CTG y kilos netos aplicados), para el diálogo */
+function tablaCpes(c, resaltar){
   let acum = 0;
   const filas = (c.cpes||[]).map((x,i)=>{ acum += x.kg||0;
     const hit = resaltar && String(x.cpe).includes(resaltar);
     return `<tr class="${hit?'hit':''}"><td class="n muted">${i+1}</td><td><b>${esc(x.cpe)}</b></td><td class="n">${fmtKg(x.kg)}</td>
       <td class="n">${c.kgContratados>0?fmtPct((x.kg||0)/c.kgContratados):''}</td><td class="n">${fmtKg(acum)}</td></tr>`; }).join('');
-  return `<tr class="sub-cpe"><td></td><td colspan="${COLS.length-1}"><div class="cpe-detalle">
-    <table><thead><tr><th class="n">#</th><th>CTG</th><th class="n">Kilos netos</th><th class="n">% del contrato</th><th class="n">Acumulado</th></tr></thead>
+  return `<div class="tablewrap cpe-detalle"><table>
+    <thead><tr><th class="n">#</th><th>CTG</th><th class="n">Kilos netos</th><th class="n">% del contrato</th><th class="n">Acumulado</th></tr></thead>
     <tbody>${filas}</tbody>
-    <tfoot><tr><td></td><td>${nCpe(c)} CPE</td><td class="n">${fmtKg(acum)}</td><td class="n">${c.kgContratados>0?fmtPct(acum/c.kgContratados):''}</td><td class="n muted">resto ${fmtKg(resto(c))}</td></tr></tfoot>
-    </table></div></td></tr>`;
+    <tfoot><tr><td></td><td>${nCpe(c)} CPE</td><td class="n">${fmtKg(acum)}</td><td class="n">${c.kgContratados>0?fmtPct(acum/c.kgContratados):''}</td><td class="n">resto ${fmtKg(resto(c))}</td></tr></tfoot>
+  </table></div>`;
 }
 
 /* ---------- Historial ---------- */
@@ -870,10 +865,8 @@ function abrirEdicion(key){
       ${CAMPOS_FORM.map(campo).join('')}
     </div>
     ${key && (c.procedencia||c.moneda) ? `<p class="hint">ERP · Procedencia: ${esc(c.procedencia||'—')} · Moneda: ${esc(c.moneda||'—')}</p>`:''}
-    ${key && c.cpes?.length ? `<h2>CPE aplicadas (ERP) · ${c.cpes.length}</h2><div class="tablewrap" style="max-height:220px"><table>
-      <thead><tr><th>CTG</th><th class="n">Kilos netos</th></tr></thead>
-      <tbody>${c.cpes.map(x=>`<tr><td>${esc(x.cpe)}</td><td class="n">${fmtKg(x.kg)}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td>Total</td><td class="n">${fmtKg(c.cpes.reduce((s,x)=>s+(x.kg||0),0))}</td></tr></tfoot></table></div>`:''}
+    ${key ? `<h2>Cartas de porte (ERP) · ${nCpe(c)}</h2>${nCpe(c) ? tablaCpes(c, /^\d{4,}$/.test(ui.q.trim()) ? ui.q.trim() : '')
+      : '<p class="hint">Todavía no hay CPE aplicadas a este contrato (o no se actualizó desde el ERP).</p>'}`:''}
     ${key && c.historial?.length ? `<h2>Historial del contrato</h2><ul class="chg">${[...c.historial].reverse().map(h=>`<li><b>${fmtFechaHora(h.ts)}</b> — ${esc(h.txt)}</li>`).join('')}</ul>`:''}
   </div>
   <div class="dlg-f">
@@ -1040,9 +1033,7 @@ document.addEventListener('click', e=>{
   switch(act){
     case 'cargar-xlsx': $('#file-xlsx').value=''; $('#file-xlsx').click(); break;
     case 'erp': actualizarDesdeERP(el); break;
-    case 'cpe': { const k=el.dataset.key; abiertos.has(k) ? abiertos.delete(k) : abiertos.add(k); render(); break; }
-    case 'cpe-todos': { const abrir = el.dataset.abrir==='1'; contratosFiltrados().forEach(c=>{ if(nCpe(c)) abrir ? abiertos.add(c.key) : abiertos.delete(c.key); }); render(); break; }
-    case 'soc': if(el.dataset.esq!==soc){ abiertos.clear(); $('#dlg-import').open && $('#dlg-import').close(); imp=null; cargarSociedad(el.dataset.esq).catch(err=>alert('No se pudo cargar: '+err.message)); } break;
+    case 'soc': if(el.dataset.esq!==soc){ $('#dlg-import').open && $('#dlg-import').close(); imp=null; cargarSociedad(el.dataset.esq).catch(err=>alert('No se pudo cargar: '+err.message)); } break;
     case 'versiones':
       api(`/api/estado/${encodeURIComponent(soc)}/versiones`).then(vs=>{
         $('#versiones').innerHTML = vs.length ? `<p class="hint" style="margin-top:12px">Para volver a una versión: descargala y usá <b>Restaurar respaldo</b>.</p><div class="tablewrap" style="max-height:260px"><table>
@@ -1056,6 +1047,8 @@ document.addEventListener('click', e=>{
     case 'nuevo': abrirEdicion(null); break;
     case 'editar': abrirEdicion(el.dataset.key); break;
     case 'ver-tipo': irAContratos({fTipo:el.dataset.tipo}); break;
+    case 'ver-revisar': irAContratos({fRevisar:el.dataset.rev}); break;
+    case 'quitar-revisar': ui.fRevisar=''; render(); break;
     case 'f-tipo': ui.fTipo = el.dataset.tipo; render(); break;
     case 'sort': { const k=el.dataset.k; ui.sort = {k, dir: ui.sort.k===k ? -ui.sort.dir : 1}; render(); break; }
     case 'backup': backup(); break;

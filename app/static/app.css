@@ -434,23 +434,28 @@ details.sec table { font-size: 13px; }
   .ic-lateral { transition: none; }
 }
 
-/* ---- Desglose de CPE por contrato ---- */
-.cpe-toggle {
-  appearance: none; border: 0; cursor: pointer;
-  padding: 3px 10px; border-radius: var(--rv-r-pill);
-  background: var(--rv-tint); color: var(--rv-verde-osc);
-  font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
-}
-.cpe-toggle:hover { background: var(--rv-tint-borde); }
-.cpe-toggle.abierto { background: var(--rv-verde); color: #fff; }
-tbody tr.con-cpe td { border-bottom-color: transparent; background: var(--rv-tint); }
-tr.sub-cpe > td { padding: 0 10px 14px; background: var(--rv-tint); }
-tr.sub-cpe:hover { background: none; }
-.cpe-detalle {
-  max-width: 640px; max-height: 320px; overflow: auto;
-  background: var(--rv-surface); border-radius: var(--rv-r-md); box-shadow: var(--rv-sombra);
-}
+/* ---- CPE de un contrato (en el diálogo) ---- */
+.cpe-detalle { max-width: 680px; max-height: 300px; }
 .cpe-detalle table { font-size: 13px; }
-.cpe-detalle th { font-size: 10.5px; }
 .cpe-detalle td, .cpe-detalle th { padding: 7px 12px; }
 .cpe-detalle tr.hit td { background: #F7EEDC; }
+
+/* ---- "Para revisar": una línea por aviso, con el enlace a la derecha ---- */
+.alerta { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
+.alerta > span { flex: 1 1 320px; }
+.alerta > a { white-space: nowrap; font-weight: 700; text-decoration: none; margin-right: 0; }
+.alerta > a:hover { text-decoration: underline; }
+.alerta.neutra { border-left-color: var(--rv-tint-borde); }
+
+/* Filtro de "Para revisar" activo en Contratos */
+.filtro-activo {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 7px 8px 7px 16px; border-radius: var(--rv-r-pill);
+  background: var(--rv-verde); color: #fff; font-size: 13.5px;
+  box-shadow: 0 6px 16px rgba(35, 48, 31, 0.28);
+}
+.filtro-activo button {
+  appearance: none; border: 0; cursor: pointer; width: 24px; height: 24px; border-radius: 50%;
+  background: rgba(255,255,255,0.18); color: #fff; font: inherit; font-size: 12px; line-height: 1;
+}
+.filtro-activo button:hover { background: rgba(255,255,255,0.32); }
